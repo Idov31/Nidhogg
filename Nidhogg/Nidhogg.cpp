@@ -25,7 +25,6 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath) 
 	Features.ThreadProtection = false;
 	Features.RegistryFeatures = false;
 	Features.AutoModuleUnload = false;
-	Features.FltEnabled = false;
 	NidhoggLogger.Info(DRIVER_PREFIX "Driver is being reflectively loaded...\n");
 
 	UNICODE_STRING driverName = RTL_CONSTANT_STRING(DRIVER_NAME);
@@ -146,16 +145,38 @@ NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 		}
 	}
 	if (Features.FltEnabled) {
-		status = SetFilterRegistryKey(RegistryPath);
-		if (NT_SUCCESS(status))
-			status = FltRegisterFilter(DriverObject, &NidhoggFilterRegistration, &NidhoggFilter);
+		PDRIVER_OBJECT driverObject = nullptr;
+
+		if (!Features.DriverReflectivelyLoaded) {
+			status = SetFilterRegistryKey(RegistryPath);
+			driverObject = DriverObject;
+		}
+		else {
+			UNICODE_STRING driverName = RTL_CONSTANT_STRING(WDF_DRIVER_NAME);
+
+			status = ObReferenceObjectByName(&driverName,
+				OBJ_CASE_INSENSITIVE,
+				NULL,
+				0,
+				*IoDriverObjectType,
+				KernelMode,
+				NULL,
+				reinterpret_cast<PVOID*>(&driverObject));
+
+			if (!NT_SUCCESS(status))
+				return status;
+		}
 
 		if (NT_SUCCESS(status)) {
-			status = FltStartFiltering(NidhoggFilter);
+			status = FltRegisterFilter(driverObject, &NidhoggFilterRegistration, &NidhoggFilter);
 
-			if (!NT_SUCCESS(status)) {
-				FltUnregisterFilter(NidhoggFilter);
-				NidhoggFilter = nullptr;
+			if (NT_SUCCESS(status)) {
+				status = FltStartFiltering(NidhoggFilter);
+
+				if (!NT_SUCCESS(status)) {
+					FltUnregisterFilter(NidhoggFilter);
+					NidhoggFilter = nullptr;
+				}
 			}
 		}
 

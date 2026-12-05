@@ -22,6 +22,7 @@ constexpr wchar_t DRIVER_SYMBOLIC_LINK[] = L"\\??\\Nidhogg";
 constexpr wchar_t OB_CALLBACKS_ALTITUDE[] = L"31105.6171";
 constexpr wchar_t REG_CALLBACK_ALTITUDE[] = L"31122.6172";
 constexpr wchar_t FILE_FILTER_ALTITUDE[] = L"403120";
+constexpr WCHAR WDF_DRIVER_NAME[] = L"\\Driver\\WdFilter";
 constexpr wchar_t FILE_FILTER_INSTANCE_NAME[] = L"Nidhogg Instance";
 inline PDRIVER_OBJECT NidhoggDriverObject = nullptr;
 inline LONG NidhoggTeardownStarted = 0;
