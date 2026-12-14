@@ -443,7 +443,7 @@ void ProcessHandler::ClearProcessList(_In_ ProcessType type) {
 * @bool										-- Whether the operation was successful or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool ProcessHandler::ListProtectedProcesses(_Inout_ IoctlProcessList* processList) {
+bool ProcessHandler::ListProtectedProcesses(_Inout_ IoctlProcessList* processList, _In_ KPROCESSOR_MODE outputMode) {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T count = 0;
 
@@ -460,7 +460,7 @@ bool ProcessHandler::ListProtectedProcesses(_Inout_ IoctlProcessList* processLis
 		processList->Count = protectedProcesses.Count;
 		return true;
 	}
-	MemoryGuard guard(processList->Processes, static_cast<ULONG>(sizeof(ULONG) * protectedProcesses.Count), UserMode);
+	MemoryGuard guard(processList->Processes, static_cast<ULONG>(sizeof(ULONG) * protectedProcesses.Count), outputMode);
 
 	if (!guard.IsValid())
 		return false;
@@ -490,7 +490,7 @@ bool ProcessHandler::ListProtectedProcesses(_Inout_ IoctlProcessList* processLis
 * @bool										-- Whether the operation was successful or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool ProcessHandler::ListHiddenProcesses(_Inout_ IoctlProcessList* processList) {
+bool ProcessHandler::ListHiddenProcesses(_Inout_ IoctlProcessList* processList, _In_ KPROCESSOR_MODE outputMode) {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T count = 0;
 
@@ -507,7 +507,7 @@ bool ProcessHandler::ListHiddenProcesses(_Inout_ IoctlProcessList* processList) 
 		processList->Count = hiddenProcesses.Count;
 		return true;
 	}
-	MemoryGuard guard(processList->Processes, static_cast<ULONG>(sizeof(ULONG) * hiddenProcesses.Count), UserMode);
+	MemoryGuard guard(processList->Processes, static_cast<ULONG>(sizeof(ULONG) * hiddenProcesses.Count), outputMode);
 
 	if (!guard.IsValid())
 		return false;

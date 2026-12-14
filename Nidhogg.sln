@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.7.34024.191
+# Visual Studio Version 18
+VisualStudioVersion = 18.12.12412.261 stable
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Nidhogg", "Nidhogg\Nidhogg.vcxproj", "{13C57810-FF18-4258-ABC9-935040A54F0B}"
 EndProject
@@ -9,6 +9,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NidhoggClient", "NidhoggCli
 	ProjectSection(ProjectDependencies) = postProject
 		{13C57810-FF18-4258-ABC9-935040A54F0B} = {13C57810-FF18-4258-ABC9-935040A54F0B}
 	EndProjectSection
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "mquickjs_kernel", "mquickjs\windows\kernel\mquickjs_kernel.vcxproj", "{DF858B88-80B7-45FF-995A-B828712E42B8}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -62,6 +64,29 @@ Global
 		{67F619F9-91AB-437B-92C7-3DE51D4110E0}.Release|x64.Build.0 = Release|x64
 		{67F619F9-91AB-437B-92C7-3DE51D4110E0}.Release|x86.ActiveCfg = Release|Win32
 		{67F619F9-91AB-437B-92C7-3DE51D4110E0}.Release|x86.Build.0 = Release|Win32
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|ARM.ActiveCfg = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|ARM.Build.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|ARM.Deploy.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|ARM64.ActiveCfg = Release|ARM64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|ARM64.Build.0 = Release|ARM64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|ARM64.Deploy.0 = Release|ARM64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|x64.ActiveCfg = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|x64.Build.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|x64.Deploy.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|x86.ActiveCfg = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|x86.Build.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Debug|x86.Deploy.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|ARM.ActiveCfg = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|ARM.Build.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|ARM.Deploy.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|ARM64.ActiveCfg = Release|ARM64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|ARM64.Build.0 = Release|ARM64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|ARM64.Deploy.0 = Release|ARM64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|x64.ActiveCfg = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|x64.Build.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|x86.ActiveCfg = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|x86.Build.0 = Release|x64
+		{DF858B88-80B7-45FF-995A-B828712E42B8}.Release|x86.Deploy.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

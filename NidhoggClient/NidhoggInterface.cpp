@@ -12,6 +12,7 @@ NidhoggInterface::NidhoggInterface() {
 	commandHandlers["network"] = std::make_unique<NetworkHandler>(hNidhogg);
 	commandHandlers["process"] = std::make_unique<ProcessHandler>(hNidhogg);
 	commandHandlers["registry"] = std::make_unique<RegistryHandler>(hNidhogg);
+	commandHandlers["script"] = std::make_unique<ScriptHandler>(hNidhogg);
 	commandHandlers["thread"] = std::make_unique<ThreadHandler>(hNidhogg);
 }
 

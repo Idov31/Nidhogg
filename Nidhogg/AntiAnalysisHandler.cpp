@@ -384,8 +384,8 @@ NTSTATUS AntiAnalysisHandler::ReplaceCallback(_In_ IoctlKernelCallback& callback
 * @NTSTATUS													 -- Whether successfuly listed or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-NTSTATUS AntiAnalysisHandler::ListRegistryCallbacks(_Inout_ IoctlCallbackList<CmCallback>* callbacks) {
-	return ListAndReplaceRegistryCallbacks(callbacks);
+NTSTATUS AntiAnalysisHandler::ListRegistryCallbacks(_Inout_ IoctlCallbackList<CmCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode) {
+	return ListAndReplaceRegistryCallbacks(callbacks, 0, 0, outputMode);
 }
 
 /*
@@ -403,7 +403,7 @@ NTSTATUS AntiAnalysisHandler::ListRegistryCallbacks(_Inout_ IoctlCallbackList<Cm
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS AntiAnalysisHandler::ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlCallbackList<CmCallback>* callbacks,
 	_In_opt_ ULONG64 replacerFunction, 
-	_In_opt_ ULONG64 replacedFunction) {
+	_In_opt_ ULONG64 replacedFunction, _In_ KPROCESSOR_MODE outputMode) {
 	MemoryGuard guard;
 	NTSTATUS status = STATUS_SUCCESS;
 	PCM_CALLBACK currentCallback = NULL;
@@ -519,7 +519,7 @@ NTSTATUS AntiAnalysisHandler::ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlC
 	if (callbacks && callbacks->Callbacks) {
 		if (!guard.GuardMemory(callbacks->Callbacks, 
 			*cmCallbacks.sigCallbackListCount * sizeof(CmCallback), 
-			UserMode)) {
+			outputMode)) {
 			ExReleasePushLockExclusiveEx(&cmCallbacks.sigCallbackListLock, 0);
 			return STATUS_INVALID_ADDRESS;
 		}
@@ -581,8 +581,8 @@ NTSTATUS AntiAnalysisHandler::ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlC
 * @NTSTATUS													-- Whether successfuly listed or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-NTSTATUS AntiAnalysisHandler::ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks) {
-	return ListAndReplacePsNotifyRoutines(callbacks);
+NTSTATUS AntiAnalysisHandler::ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks, _In_ KPROCESSOR_MODE outputMode) {
+	return ListAndReplacePsNotifyRoutines(callbacks, 0, 0, outputMode);
 }
 
 /*
@@ -600,7 +600,7 @@ NTSTATUS AntiAnalysisHandler::ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsR
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS AntiAnalysisHandler::ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCallbackList<PsRoutine>* callbacks,
 	_In_opt_ ULONG64 replacerFunction, 
-	_In_opt_ ULONG64 replacedFunction) {
+	_In_opt_ ULONG64 replacedFunction, _In_ KPROCESSOR_MODE outputMode) {
 	MemoryGuard guard;
 	NTSTATUS status = STATUS_SUCCESS;
 	PVOID searchedRoutineAddress = NULL;
@@ -721,9 +721,9 @@ NTSTATUS AntiAnalysisHandler::ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCa
 		return status;
 	}
 	if (callbacks && callbacks->Callbacks) {
-		status = ProbeAddress(callbacks->Callbacks, 
+		status = outputMode == UserMode ? ProbeAddress(callbacks->Callbacks,
 			routinesCount * sizeof(PsRoutine),
-			__alignof(PsRoutine*));
+			__alignof(PsRoutine*)) : STATUS_SUCCESS;
 
 		if (!NT_SUCCESS(status)) {
 			callbacks->Count = routinesCount;
@@ -731,7 +731,7 @@ NTSTATUS AntiAnalysisHandler::ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCa
 		}
 		if (!guard.GuardMemory(callbacks->Callbacks,
 			routinesCount * sizeof(PsRoutine), 
-			UserMode)) {
+			outputMode)) {
 			return STATUS_INSUFFICIENT_RESOURCES;
 		}
 	}
@@ -781,7 +781,7 @@ NTSTATUS AntiAnalysisHandler::ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCa
 * @status	 [NTSTATUS]								  -- Whether successfuly listed or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallback>* callbacks) {
+NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode) {
 	NTSTATUS status = STATUS_SUCCESS;
 	PFULL_OBJECT_TYPE objectType = NULL;
 	char* driverName = nullptr;
@@ -835,7 +835,7 @@ NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallba
 		} while (static_cast<PVOID>(currentObjectCallback) != static_cast<PVOID>(&objectType->CallbackList));
 	}
 	else {
-		MemoryGuard guard(callbacks->Callbacks, static_cast<ULONG>(callbacks->Count * sizeof(ObCallback)), UserMode);
+		MemoryGuard guard(callbacks->Callbacks, static_cast<ULONG>(callbacks->Count * sizeof(ObCallback)), outputMode);
 
 		if (!guard.IsValid()) {
 			ExReleasePushLockExclusive(reinterpret_cast<PULONG_PTR>(&objectType->TypeLock));

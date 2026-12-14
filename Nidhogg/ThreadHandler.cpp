@@ -344,7 +344,7 @@ bool ThreadHandler::AddHiddenThread(_In_ HiddenThreadEntry thread) {
 * @bool									 -- Whether the operation was successful or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool ThreadHandler::ListProtectedThreads(_Inout_ IoctlThreadList* threadList) {
+bool ThreadHandler::ListProtectedThreads(_Inout_ IoctlThreadList* threadList, _In_ KPROCESSOR_MODE outputMode) {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T count = 0;
 
@@ -360,7 +360,7 @@ bool ThreadHandler::ListProtectedThreads(_Inout_ IoctlThreadList* threadList) {
 		threadList->Count = protectedThreads.Count;
 		return true;
 	}
-	MemoryGuard guard(threadList->Threads, static_cast<ULONG>(sizeof(ULONG) * protectedThreads.Count), UserMode);
+	MemoryGuard guard(threadList->Threads, static_cast<ULONG>(sizeof(ULONG) * protectedThreads.Count), outputMode);
 
 	if (!guard.IsValid())
 		return false;
@@ -391,7 +391,7 @@ bool ThreadHandler::ListProtectedThreads(_Inout_ IoctlThreadList* threadList) {
 * @bool									 -- Whether the operation was successful or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool ThreadHandler::ListHiddenThreads(_Inout_ IoctlThreadList* threadList) {
+bool ThreadHandler::ListHiddenThreads(_Inout_ IoctlThreadList* threadList, _In_ KPROCESSOR_MODE outputMode) {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T count = 0;
 
@@ -407,7 +407,7 @@ bool ThreadHandler::ListHiddenThreads(_Inout_ IoctlThreadList* threadList) {
 		threadList->Count = hiddenThreads.Count;
 		return true;
 	}
-	MemoryGuard guard(threadList->Threads, static_cast<ULONG>(sizeof(ULONG) * hiddenThreads.Count), UserMode);
+	MemoryGuard guard(threadList->Threads, static_cast<ULONG>(sizeof(ULONG) * hiddenThreads.Count), outputMode);
 
 	if (!guard.IsValid())
 		return false;

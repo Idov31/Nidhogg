@@ -903,7 +903,7 @@ void RegistryHandler::ClearRegistryList(_In_ RegItemType registryItemType) {
 * @bool								   -- Whether successfully got or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool RegistryHandler::ListRegistryItems(_Inout_ IoctlRegistryList* list) {
+bool RegistryHandler::ListRegistryItems(_Inout_ IoctlRegistryList* list, _In_ KPROCESSOR_MODE outputMode) {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T count = 0;
 	errno_t err = 0;
@@ -941,7 +941,7 @@ bool RegistryHandler::ListRegistryItems(_Inout_ IoctlRegistryList* list) {
 		list->Count = registryList->Count;
 		return true;
 	}
-	MemoryGuard listGuard(list->Items, static_cast<ULONG>(sizeof(IoctlRegItem) * registryList->Count), UserMode);
+	MemoryGuard listGuard(list->Items, static_cast<ULONG>(sizeof(IoctlRegItem) * registryList->Count), outputMode);
 
 	if (!listGuard.IsValid())
 		return false;
@@ -954,7 +954,7 @@ bool RegistryHandler::ListRegistryItems(_Inout_ IoctlRegistryList* list) {
 		if (item) {
 			list->Items[count].Type = item->Type;
 
-			if (!regGuard.GuardMemory(list->Items[count].KeyPath, REG_KEY_LEN * sizeof(WCHAR), UserMode))
+			if (!regGuard.GuardMemory(list->Items[count].KeyPath, REG_KEY_LEN * sizeof(WCHAR), outputMode))
 				return false;
 			err = wcscpy_s(list->Items[count].KeyPath, REG_KEY_LEN, item->KeyPath);
 			regGuard.UnguardMemory();
@@ -963,7 +963,7 @@ bool RegistryHandler::ListRegistryItems(_Inout_ IoctlRegistryList* list) {
 				return false;
 
 			if (list->Type == RegItemType::ProtectedValue || list->Type == RegItemType::HiddenValue) {
-				if (!regGuard.GuardMemory(list->Items[count].ValueName, REG_VALUE_LEN * sizeof(WCHAR), UserMode))
+				if (!regGuard.GuardMemory(list->Items[count].ValueName, REG_VALUE_LEN * sizeof(WCHAR), outputMode))
 					return false;
 				err = wcscpy_s(list->Items[count].ValueName, REG_VALUE_LEN, item->ValueName);
 				regGuard.UnguardMemory();

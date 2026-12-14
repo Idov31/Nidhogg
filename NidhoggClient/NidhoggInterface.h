@@ -6,6 +6,7 @@
 #include "NetworkHandler.h"
 #include "ProcessHandler.h"
 #include "RegistryHandler.h"
+#include "ScriptHandler.h"
 #include "ThreadHandler.h"
 
 constexpr wchar_t NIDHOGG_DEVICE_NAME[] = L"\\\\.\\Nidhogg";

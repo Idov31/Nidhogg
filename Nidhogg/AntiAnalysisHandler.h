@@ -214,12 +214,12 @@ private:
 	_IRQL_requires_max_(APC_LEVEL)
 	NTSTATUS ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCallbackList<PsRoutine>* callbacks = nullptr, 
 		_In_opt_ ULONG64 replacerFunction = 0, 
-		_In_opt_ ULONG64 replacedFunction = 0);
+		_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
 	NTSTATUS ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlCallbackList<CmCallback>* callbacks = nullptr,
 		_In_opt_ ULONG64 replacerFunction = 0, 
-		_In_opt_ ULONG64 replacedFunction = 0);
+		_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 public:
 	void* operator new(size_t size) {
@@ -254,13 +254,13 @@ public:
 	NTSTATUS ListDisabledCallbacks(_Inout_ IoctlDisabledCallbackList* callbacks, _In_ SIZE_T capacity, _Out_ SIZE_T* bytesWritten);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListObCallbacks(_Inout_ IoctlCallbackList<ObCallback>* callbacks);
+	NTSTATUS ListObCallbacks(_Inout_ IoctlCallbackList<ObCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks);
+	NTSTATUS ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListRegistryCallbacks(_Inout_ IoctlCallbackList<CmCallback>* callbacks);
+	NTSTATUS ListRegistryCallbacks(_Inout_ IoctlCallbackList<CmCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
 };
 
 inline AntiAnalysisHandler* NidhoggAntiAnalysisHandler;

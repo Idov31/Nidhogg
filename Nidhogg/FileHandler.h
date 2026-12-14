@@ -80,7 +80,7 @@ public:
 	void ClearFilesList(_In_ FileType type);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListProtectedFiles(_Inout_ IoctlFileList* filesList);
+	bool ListProtectedFiles(_Inout_ IoctlFileList* filesList, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(PASSIVE_LEVEL)
 	NTSTATUS InstallNtfsHook(_In_ ULONG irpMjFunction);

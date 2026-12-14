@@ -245,10 +245,12 @@ public:
 	NTSTATUS DumpCredentials(_Out_ IoctlCredentialsInfoSize* allocationSize);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS GetCredentials(_Inout_ IoctlCredentialsInformation* credentials);
+	NTSTATUS GetCredentials(_Inout_ IoctlCredentialsInformation* credentials,
+		_In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS GetCredentialsSize(_Inout_ IoctlCredentialsSize* credentialsSize);
+	NTSTATUS GetCredentialsSize(_Inout_ IoctlCredentialsSize* credentialsSize,
+		_In_ KPROCESSOR_MODE outputMode = UserMode, _In_ SIZE_T capacity = 0);
 };
 
 inline MemoryHandler* NidhoggMemoryHandler;

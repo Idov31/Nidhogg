@@ -181,6 +181,8 @@
     </DriverSign>
     <ClCompile>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalIncludeDirectories>..\mquickjs;..\mquickjs\windows\kernel;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NIDHOGG_SCRIPT_ENABLED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <TreatWarningAsError>false</TreatWarningAsError>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -191,7 +193,7 @@
       <AdditionalOptions>/INTEGRITYCHECK %(AdditionalOptions)</AdditionalOptions>
       <AdditionalLibraryDirectories>
       </AdditionalLibraryDirectories>
-      <AdditionalDependencies>%(AdditionalDependencies);$(KernelBufferOverflowLib);$(DDK_LIB_PATH)ntoskrnl.lib;$(DDK_LIB_PATH)hal.lib;$(DDK_LIB_PATH)FltMgr.lib</AdditionalDependencies>
+      <AdditionalDependencies>%(AdditionalDependencies);$(KernelBufferOverflowLib);$(DDK_LIB_PATH)ntoskrnl.lib;$(DDK_LIB_PATH)hal.lib;$(DDK_LIB_PATH)FltMgr.lib;$(DDK_LIB_PATH)libcntpr.lib</AdditionalDependencies>
       <EntryPointSymbol>DriverEntry</EntryPointSymbol>
     </Link>
     <Inf>
@@ -215,6 +217,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="FileHelper.h" />
+    <ClInclude Include="InitialOperation.h" />
     <ClInclude Include="IoctlShared.h" />
     <ClInclude Include="IrpHandlers.h" />
     <ClInclude Include="IrqlGuard.h" />
@@ -236,6 +239,10 @@
     <ClInclude Include="ProcessHelper.h" />
     <ClInclude Include="ProcessHandler.h" />
     <ClInclude Include="RegistryHandler.h" />
+    <ClInclude Include="RundownProtection.h" />
+    <ClInclude Include="ScriptEngine.h" />
+    <ClInclude Include="ScriptBindings.h" />
+    <ClInclude Include="ScriptBindingsExtended.h" />
     <ClInclude Include="ThreadHandler.h" />
     <ClInclude Include="WindowsTypes.h" />
   </ItemGroup>
@@ -258,7 +265,25 @@
     <ClCompile Include="ProcessHelper.cpp" />
     <ClCompile Include="ProcessHandler.cpp" />
     <ClCompile Include="RegistryHandler.cpp" />
+    <ClCompile Include="ScriptBindings.cpp" />
+    <ClCompile Include="ScriptBindingsExtended.cpp" />
+    <ClCompile Include="ScriptEngine.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="ScriptBindings.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="ScriptBindingsExtended.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="ScriptEngine.cpp" />
     <ClCompile Include="ThreadHandler.cpp" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ProjectReference Include="..\mquickjs\windows\kernel\mquickjs_kernel.vcxproj">
+      <Project>{DF858B88-80B7-45FF-995A-B828712E42B8}</Project>
+      <LinkLibraryDependencies>true</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -7,6 +7,7 @@
 
 constexpr unsigned char METHOD_BUFFERED_COPY = 0;
 constexpr unsigned char FILE_ANY_ACCESS_COPY = 0;
+constexpr unsigned char FILE_WRITE_ACCESS_COPY = 2;
 constexpr SIZE_T MAX_PATH_COPY = 260;
 
 // ** IOCTLS **********************************************************************************************
@@ -50,9 +51,29 @@ constexpr unsigned long IOCTL_LIST_HIDDEN_PORTS = static_cast<unsigned long>(CTL
 
 constexpr unsigned long IOCTL_EXEC_NOF = static_cast<unsigned long>(CTL_CODE_COPY(0x8000, 0x81F, METHOD_BUFFERED_COPY, FILE_ANY_ACCESS_COPY));
 constexpr unsigned long IOCTL_LIST_DISABLED_CALLBACKS = static_cast<unsigned long>(CTL_CODE_COPY(0x8000, 0x820, METHOD_BUFFERED_COPY, FILE_ANY_ACCESS_COPY));
+constexpr unsigned long IOCTL_EXEC_SCRIPT = static_cast<unsigned long>(CTL_CODE_COPY(0x8000, 0x821, METHOD_BUFFERED_COPY, FILE_WRITE_ACCESS_COPY));
 // *******************************************************************************************************
 
 // IOCTL related definitions
+
+constexpr unsigned long SCRIPT_ABI_VERSION = 1;
+constexpr unsigned long SCRIPT_MAX_SOURCE_SIZE = 64 * 1024;
+constexpr unsigned long SCRIPT_MAX_RESULT_SIZE = 4 * 1024;
+constexpr unsigned long SCRIPT_OUTCOME_VALUE = 0;
+constexpr unsigned long SCRIPT_OUTCOME_EXCEPTION = 1;
+
+struct IoctlScriptRequest {
+	ULONG Version;
+	ULONG SourceLength;
+	CHAR Source[ANYSIZE_ARRAY];
+};
+
+struct IoctlScriptResponse {
+	ULONG Version;
+	ULONG Outcome;
+	ULONG TextLength;
+	CHAR Text[ANYSIZE_ARRAY];
+};
 
 constexpr SIZE_T REG_VALUE_LEN = 260;
 constexpr SIZE_T REG_KEY_LEN = 255;

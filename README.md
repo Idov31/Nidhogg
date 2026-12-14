@@ -76,6 +76,22 @@ Since version v2.0, Nidhogg has a new capability named "Nidhogg Object File" (NO
 
 This feature is **not** compatible with Virtualization Based Security (VBS) as it violates both HVCI and kCFG.
 
+## JavaScript execution
+
+The Release x64 driver builds `mquickjs` as a static library and exposes the
+`IOCTL_EXEC_SCRIPT` request on Windows 11 24H2 and later. In the client, enter
+`script`, then use `run <file.js>` or `eval <source>`. For example,
+`eval JSON.stringify(Nidhogg.listProcesses({type: 0}))` lists protected process
+IDs. The `Nidhogg` object provides typed methods for the driver's existing
+operations; methods that list items return arrays or objects, while commands
+return `true` or throw a JavaScript exception.
+
+Scripts are limited to 64 KiB of source, a 256 KiB interpreter arena, a 4 KiB
+text response, and a two-second cooperative execution deadline. Only one script
+runs at a time. Use `JSON.stringify(...)` to display structured results. Kernel
+operations invoked from JavaScript require the same care as their corresponding
+client commands.
+
 ## Script Execution (DEPRECATED IN V2.0)
 
 Since version v1.0, Nidhogg can execute [NidhoggScripts](https://github.com/Idov31/NidhoggScript) - a tool that allows one to execute a couple of commands one after another, thus, creating playbooks for Nidhogg. To see how to write one check out the [wiki](https://github.com/Idov31/NidhoggScript/wiki).

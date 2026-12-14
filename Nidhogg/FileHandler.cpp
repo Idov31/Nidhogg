@@ -548,7 +548,7 @@ void FileHandler::ClearFilesList(_In_ FileType type) {
 * @bool								  -- Whether successfully copied or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool FileHandler::ListProtectedFiles(_Inout_ IoctlFileList* filesList) {
+bool FileHandler::ListProtectedFiles(_Inout_ IoctlFileList* filesList, _In_ KPROCESSOR_MODE outputMode) {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T index = 0;
 	FileItem* item = nullptr;
@@ -565,7 +565,7 @@ bool FileHandler::ListProtectedFiles(_Inout_ IoctlFileList* filesList) {
 		return true;
 	}
 	currentEntry = protectedFiles.Items;
-	MemoryGuard listGuard(filesList->Files, static_cast<ULONG>(protectedFiles.Count * sizeof(WCHAR*)), UserMode);
+	MemoryGuard listGuard(filesList->Files, static_cast<ULONG>(protectedFiles.Count * sizeof(WCHAR*)), outputMode);
 
 	if (!listGuard.IsValid())
 		return false;
@@ -576,7 +576,7 @@ bool FileHandler::ListProtectedFiles(_Inout_ IoctlFileList* filesList) {
 
 		if (item) {
 			if (!fileGuard.GuardMemory(filesList->Files[index], static_cast<ULONG>(sizeof(WCHAR) * MAX_PATH), 
-				UserMode))
+				outputMode))
 				return false;
 			err = wcscpy_s(filesList->Files[index], MAX_PATH, item->FilePath);
 			fileGuard.UnguardMemory();

@@ -73,10 +73,10 @@ public:
 	bool RemoveThread(_In_ ULONG tid, _In_ ThreadType type);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListProtectedThreads(_Inout_ IoctlThreadList* threadList);
+	bool ListProtectedThreads(_Inout_ IoctlThreadList* threadList, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListHiddenThreads(_Inout_ IoctlThreadList* threadList);
+	bool ListHiddenThreads(_Inout_ IoctlThreadList* threadList, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
 	void ClearThreadList(_In_ ThreadType type);

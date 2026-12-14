@@ -275,7 +275,7 @@ void NetworkHandler::ClearHiddenPortsList(_In_ PortType portType) {
 * There is no return value.
 */
 _IRQL_requires_max_(APC_LEVEL)
-bool NetworkHandler::ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts) const {
+bool NetworkHandler::ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts, _In_ KPROCESSOR_MODE outputMode) const {
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T count = 0;
 	HiddenPorts hiddenPortsList;
@@ -303,7 +303,7 @@ bool NetworkHandler::ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts) cons
 		hiddenPorts->Count = hiddenPortsList.Count;
 		return true;
 	}
-	MemoryGuard guard(hiddenPorts->Ports, static_cast<ULONG>(sizeof(IoctlHiddenPortEntry) * hiddenPortsList.Count), UserMode);
+	MemoryGuard guard(hiddenPorts->Ports, static_cast<ULONG>(sizeof(IoctlHiddenPortEntry) * hiddenPortsList.Count), outputMode);
 
 	if (!guard.IsValid())
 		return false;

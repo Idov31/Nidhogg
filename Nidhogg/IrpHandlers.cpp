@@ -1,5 +1,8 @@
 #include "pch.h"
 #include "IrpHandlers.h"
+#ifdef NIDHOGG_SCRIPT_ENABLED
+#include "ScriptEngine.h"
+#endif
 
 /*
 * Description:
@@ -17,8 +20,6 @@ _Function_class_(DRIVER_DISPATCH)
 _IRQL_requires_max_(DISPATCH_LEVEL)
 _IRQL_requires_same_
 NTSTATUS NidhoggDeviceControl(_Inout_ PDEVICE_OBJECT DeviceObject, _Inout_ PIRP Irp) {
-	UNREFERENCED_PARAMETER(DeviceObject);
-
 	NTSTATUS status = STATUS_SUCCESS;
 	SIZE_T len = 0;
 	IrqlGuard guard(PASSIVE_LEVEL);
@@ -1248,6 +1249,37 @@ NTSTATUS NidhoggDeviceControl(_Inout_ PDEVICE_OBJECT DeviceObject, _Inout_ PIRP 
 		}
 		auto data = static_cast<PortType*>(Irp->AssociatedIrp.SystemBuffer);
 		NidhoggNetworkHandler->ClearHiddenPortsList(*data);
+		break;
+	}
+	case IOCTL_EXEC_SCRIPT:
+	{
+#ifdef NIDHOGG_SCRIPT_ENABLED
+		const ULONG requestHeader = FIELD_OFFSET(IoctlScriptRequest, Source);
+		const ULONG responseHeader = FIELD_OFFSET(IoctlScriptResponse, Text);
+		if (!Irp->AssociatedIrp.SystemBuffer || inputSize < requestHeader ||
+			outputSize < responseHeader + 1) {
+			status = STATUS_INVALID_BUFFER_SIZE;
+			break;
+		}
+		auto request = static_cast<IoctlScriptRequest*>(Irp->AssociatedIrp.SystemBuffer);
+		if (request->Version != SCRIPT_ABI_VERSION || request->SourceLength == 0 ||
+			request->SourceLength > SCRIPT_MAX_SOURCE_SIZE ||
+			request->SourceLength != inputSize - requestHeader) {
+			status = STATUS_INVALID_PARAMETER;
+			break;
+		}
+		if (KeGetCurrentIrql() != PASSIVE_LEVEL || WindowsBuildNumber < WIN_11_24H2) {
+			status = STATUS_NOT_SUPPORTED;
+			break;
+		}
+		ULONG written = 0;
+		status = ExecuteScript(DeviceObject, request->Source, request->SourceLength,
+			static_cast<IoctlScriptResponse*>(Irp->AssociatedIrp.SystemBuffer),
+			outputSize, &written);
+		len = written;
+#else
+		status = STATUS_NOT_SUPPORTED;
+#endif
 		break;
 	}
 	case IOCTL_EXEC_NOF:
