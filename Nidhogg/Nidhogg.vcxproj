@@ -181,7 +181,7 @@
     </DriverSign>
     <ClCompile>
       <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>..\mquickjs;..\mquickjs\windows\kernel;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir);..\mquickjs;..\mquickjs\windows\kernel;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>NIDHOGG_SCRIPT_ENABLED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <TreatWarningAsError>false</TreatWarningAsError>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
@@ -217,7 +217,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="FileHelper.h" />
-    <ClInclude Include="InitialOperation.h" />
     <ClInclude Include="IoctlShared.h" />
     <ClInclude Include="IrpHandlers.h" />
     <ClInclude Include="IrqlGuard.h" />
@@ -265,8 +264,6 @@
     <ClCompile Include="ProcessHelper.cpp" />
     <ClCompile Include="ProcessHandler.cpp" />
     <ClCompile Include="RegistryHandler.cpp" />
-    <ClCompile Include="ScriptBindings.cpp" />
-    <ClCompile Include="ScriptBindingsExtended.cpp" />
     <ClCompile Include="ScriptEngine.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -276,7 +273,6 @@
     <ClCompile Include="ScriptBindingsExtended.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="ScriptEngine.cpp" />
     <ClCompile Include="ThreadHandler.cpp" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -285,6 +281,9 @@
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
     </ProjectReference>
   </ItemGroup>
+  <Target Name="GenerateInitialOperations" BeforeTargets="ClCompile" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Exec Command="python &quot;$(MSBuildProjectDirectory)\..\generate_initial_operations.py&quot; &quot;$(MSBuildProjectDirectory)\..\initial.js&quot; &quot;$(IntDir)InitialOperationsGenerated.h&quot;" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

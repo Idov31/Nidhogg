@@ -98,11 +98,16 @@ Since version v1.0, Nidhogg can execute [NidhoggScripts](https://github.com/Idov
 
 Due to hard maintainability and the fact that it isn't a popular feature, it has been deprecated in version v2.0 and will be removed in the next major release. It will be replaced with another capability named "Nidhogg Object File" (NOF) for kernel-mode COFF execution, which will have access to Nidhogg's API.
 
-## Initial Operations (DEPRECATED IN V2.0)
+## Initial operations
 
-Since version v1.0, Nidhogg can execute [NidhoggScripts](https://github.com/Idov31/NidhoggScript) as initial operations as well. Meaning, that if it spots the file `out.ndhg` in the root of the project directory (the same directory as the Python file) it will execute the file each time the driver is running.
-
-Due to hard maintainability and the fact that it isn't a popular feature, it has been deprecated in version v2.0 and will be removed in the next major release. It will be replaced with another capability named "Nidhogg Object File" (NOF) for kernel-mode COFF execution, which will have access to Nidhogg's API.
+To run JavaScript when the driver starts, place a UTF-8 `initial.js` file in the
+repository root before building the Release x64 driver. The build embeds its
+contents in the driver; the file is not read from disk when the driver loads.
+An absent or empty file disables initial operations. The script runs once per
+normal or reflective load on Windows 11 24H2 or later, after driver features
+are initialized. Failures are logged and do not prevent the driver from loading.
+The same source size, memory, and execution limits as `IOCTL_EXEC_SCRIPT` apply.
+The build step uses Python's standard library and requires `python` on `PATH`.
 
 ## PatchGuard triggering features
 

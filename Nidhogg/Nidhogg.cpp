@@ -1,5 +1,10 @@
 #include "pch.h"
 #include "Nidhogg.h"
+#ifdef NIDHOGG_SCRIPT_ENABLED
+#include "MemoryAllocator.hpp"
+#include "ScriptEngine.h"
+#include <InitialOperationsGenerated.h>
+#endif
 
 /*
 * Description:
@@ -190,6 +195,9 @@ NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 	}
 	if (!Features.FltEnabled)
 		DriverObject->DriverUnload = NidhoggUnload;
+#ifdef NIDHOGG_SCRIPT_ENABLED
+	ExecuteInitialOperations(DeviceObject);
+#endif
 	DeviceObject->Flags &= ~DO_DEVICE_INITIALIZING;
 
 	NidhoggLogger.Info(DRIVER_PREFIX "Initialization finished.\n");
@@ -535,3 +543,59 @@ Cleanup:
 	ZwClose(serviceKey);
 	return status;
 }
+
+#ifdef NIDHOGG_SCRIPT_ENABLED
+/*
+* Description:
+* ExecuteInitialOperations runs the embedded JavaScript after driver setup.
+*
+* Parameters:
+* @deviceObject [PDEVICE_OBJECT] -- The initialized Nidhogg device.
+*
+* Returns:
+* There is no return value.
+*/
+_IRQL_requires_(PASSIVE_LEVEL)
+void ExecuteInitialOperations(_In_ PDEVICE_OBJECT deviceObject) {
+	if (InitialOperationsSize == 0)
+		return;
+	if (WindowsBuildNumber < WIN_11_24H2) {
+		NidhoggLogger.Warning(DRIVER_PREFIX "Initial operations require Windows 11 24H2 or later.\n");
+		return;
+	}
+
+	constexpr ULONG outputSize = FIELD_OFFSET(IoctlScriptResponse, Text) + SCRIPT_MAX_RESULT_SIZE;
+	MemoryAllocator<PUCHAR> output;
+	if (!output.Alloc(outputSize + 1)) {
+		NidhoggLogger.Error(DRIVER_PREFIX "Failed to allocate initial operations response.\n");
+		return;
+	}
+
+	ULONG written = 0;
+	auto response = reinterpret_cast<IoctlScriptResponse*>(output.Get());
+	NTSTATUS status = ExecuteScript(deviceObject,
+		reinterpret_cast<const CHAR*>(InitialOperations), InitialOperationsSize,
+		response, outputSize, &written);
+	if (!NT_SUCCESS(status)) {
+		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations failed (0x%08X).\n", status);
+		return;
+	}
+	if (written < FIELD_OFFSET(IoctlScriptResponse, Text) ||
+		response->Version != SCRIPT_ABI_VERSION ||
+		response->Outcome > SCRIPT_OUTCOME_EXCEPTION ||
+		response->TextLength > SCRIPT_MAX_RESULT_SIZE ||
+		response->TextLength > written - FIELD_OFFSET(IoctlScriptResponse, Text)) {
+		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations returned an invalid response.\n");
+		return;
+	}
+	if (response->Outcome == SCRIPT_OUTCOME_EXCEPTION) {
+		CHAR message[257]{};
+		ULONG length = response->TextLength < static_cast<ULONG>(sizeof(message) - 1) ?
+			response->TextLength : static_cast<ULONG>(sizeof(message) - 1);
+		RtlCopyMemory(message, response->Text, length);
+		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations threw: %s\n", message);
+		return;
+	}
+	NidhoggLogger.Info(DRIVER_PREFIX "Executed initial operations successfully.\n");
+}
+#endif

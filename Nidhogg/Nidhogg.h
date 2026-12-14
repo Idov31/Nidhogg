@@ -57,6 +57,11 @@ _IRQL_requires_same_
 _IRQL_requires_(PASSIVE_LEVEL)
 NTSTATUS SetFilterRegistryKey(_In_ PUNICODE_STRING RegistryPath);
 
+#ifdef NIDHOGG_SCRIPT_ENABLED
+_IRQL_requires_(PASSIVE_LEVEL)
+void ExecuteInitialOperations(_In_ PDEVICE_OBJECT deviceObject);
+#endif
+
 inline const FLT_OPERATION_REGISTRATION NidhoggOperations[] = {
 	{ IRP_MJ_CREATE, 0, NidhoggPreCreate, nullptr },
 	{ IRP_MJ_OPERATION_END }
