@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Nidhogg.h"
+#include "MemoryHelper.h"
 #ifdef NIDHOGG_SCRIPT_ENABLED
 #include "MemoryAllocator.hpp"
 #include "ScriptEngine.h"
@@ -559,10 +560,6 @@ _IRQL_requires_(PASSIVE_LEVEL)
 void ExecuteInitialOperations(_In_ PDEVICE_OBJECT deviceObject) {
 	if (InitialOperationsSize == 0)
 		return;
-	if (WindowsBuildNumber < WIN_11_24H2) {
-		NidhoggLogger.Warning(DRIVER_PREFIX "Initial operations require Windows 11 24H2 or later.\n");
-		return;
-	}
 
 	constexpr ULONG outputSize = FIELD_OFFSET(IoctlScriptResponse, Text) + SCRIPT_MAX_RESULT_SIZE;
 	MemoryAllocator<PUCHAR> output;
@@ -592,7 +589,10 @@ void ExecuteInitialOperations(_In_ PDEVICE_OBJECT deviceObject) {
 		CHAR message[257]{};
 		ULONG length = response->TextLength < static_cast<ULONG>(sizeof(message) - 1) ?
 			response->TextLength : static_cast<ULONG>(sizeof(message) - 1);
-		RtlCopyMemory(message, response->Text, length);
+		if (!NT_SUCCESS(CopyKernelBuffer(message, sizeof(message), response->Text, length))) {
+			NidhoggLogger.Error(DRIVER_PREFIX "Initial operations response copy failed.\n");
+			return;
+		}
 		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations threw: %s\n", message);
 		return;
 	}

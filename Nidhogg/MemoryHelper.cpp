@@ -1,6 +1,26 @@
 #include "pch.h"
 #include "MemoryHelper.h"
 
+_IRQL_requires_max_(APC_LEVEL)
+NTSTATUS CopyKernelBuffer(_Out_writes_bytes_(destinationSize) PVOID destination,
+	_In_ SIZE_T destinationSize, _In_reads_bytes_(sourceSize) const void* source,
+	_In_ SIZE_T sourceSize) {
+	if (KeGetCurrentIrql() > APC_LEVEL || sourceSize > destinationSize)
+		return STATUS_INVALID_BUFFER_SIZE;
+	if (sourceSize == 0)
+		return STATUS_SUCCESS;
+	if (!source || !destination ||
+		!IsValidKmMemory(reinterpret_cast<ULONG64>(source)) ||
+		!IsValidKmMemory(reinterpret_cast<ULONG64>(destination)))
+		return STATUS_INVALID_ADDRESS;
+
+	SIZE_T copied = 0;
+	PEPROCESS process = PsGetCurrentProcess();
+	NTSTATUS status = MmCopyVirtualMemory(process, const_cast<void*>(source), process,
+		destination, sourceSize, KernelMode, &copied);
+	return NT_SUCCESS(status) && copied != sourceSize ? STATUS_PARTIAL_COPY : status;
+}
+
 /*
 * Description:
 * FindPatterns is responsible for finding one or more patterns in memory range.

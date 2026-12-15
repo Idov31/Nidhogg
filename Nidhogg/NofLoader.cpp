@@ -1,10 +1,15 @@
 #include "pch.h"
 #include "NofLoader.h"
+#include "NofApi.h"
+
+static bool NofRangeValid(SIZE_T offset, SIZE_T length, SIZE_T total) {
+	return offset <= total && length <= total - offset;
+}
 
 _IRQL_requires_max_(APC_LEVEL)
 NofLoader::NofLoader(_In_ IoctlCoff& coffData) {
 	if (!coffData.Data ||
-		coffData.DataSize == 0 ||
+		coffData.DataSize == 0 || coffData.DataSize > MAX_NOF_FILE_SIZE ||
 		!coffData.EntryName || 
 		(coffData.ParameterSize == 0 && coffData.Parameter) ||
 		(coffData.ParameterSize > 0 && !coffData.Parameter)) {
@@ -30,13 +35,41 @@ NofLoader::NofLoader(_In_ IoctlCoff& coffData) {
 
 	coff.Data = coffData.Data;
 	coff.DataSize = coffData.DataSize;
+	if (!NofRangeValid(0, sizeof(COFF_FILE_HEADER), coff.DataSize))
+		ExRaiseStatus(STATUS_INVALID_IMAGE_FORMAT);
 	coff.Header = static_cast<PCOFF_FILE_HEADER>(coff.Data);
-
-	if (coff.Header->PointerToSymbolTable >= coffData.DataSize) {
-		ExRaiseStatus(STATUS_INVALID_PARAMETER);
-	}
+	if (coff.Header->Machine != COFF_MACHINE_AMD64 ||
+		coff.Header->NumberOfSections == 0 || coff.Header->NumberOfSections > 96 ||
+		coff.Header->SizeOfOptionalHeader != 0 ||
+		!NofRangeValid(sizeof(COFF_FILE_HEADER),
+			static_cast<SIZE_T>(coff.Header->NumberOfSections) * sizeof(COFF_SECTION), coff.DataSize) ||
+		coff.Header->NumberOfSymbols == 0 || coff.Header->NumberOfSymbols > 4096 ||
+		!NofRangeValid(coff.Header->PointerToSymbolTable,
+			static_cast<SIZE_T>(coff.Header->NumberOfSymbols) * sizeof(COFF_SYMBOL) + sizeof(ULONG), coff.DataSize))
+		ExRaiseStatus(STATUS_INVALID_IMAGE_FORMAT);
 
 	coff.Symbol = reinterpret_cast<PCOFF_SYMBOL>(static_cast<PUCHAR>(coff.Data) + coff.Header->PointerToSymbolTable);
+	auto stringTable = reinterpret_cast<const UCHAR*>(coff.Symbol + coff.Header->NumberOfSymbols);
+	ULONG stringTableSize = 0;
+	NTSTATUS copyStatus = CopyKernelBuffer(&stringTableSize, sizeof(stringTableSize),
+		stringTable, sizeof(stringTableSize));
+	if (!NT_SUCCESS(copyStatus)) ExRaiseStatus(copyStatus);
+	if (stringTableSize < sizeof(ULONG) ||
+		!NofRangeValid(coff.Header->PointerToSymbolTable +
+			static_cast<SIZE_T>(coff.Header->NumberOfSymbols) * sizeof(COFF_SYMBOL),
+			stringTableSize, coff.DataSize))
+		ExRaiseStatus(STATUS_INVALID_IMAGE_FORMAT);
+	for (UINT16 sectionIndex = 0; sectionIndex < coff.Header->NumberOfSections; ++sectionIndex) {
+		auto section = reinterpret_cast<PCOFF_SECTION>(static_cast<PUCHAR>(coff.Data) +
+			sizeof(COFF_FILE_HEADER) + static_cast<SIZE_T>(sectionIndex) * sizeof(COFF_SECTION));
+		if ((section->SizeOfRawData && (!section->PointerToRawData ||
+			!NofRangeValid(section->PointerToRawData, section->SizeOfRawData, coff.DataSize))) ||
+			(section->NumberOfRelocations && (!section->PointerToRelocations ||
+				!NofRangeValid(section->PointerToRelocations,
+				static_cast<SIZE_T>(section->NumberOfRelocations) * sizeof(COFF_RELOC), coff.DataSize))) ||
+			section->SizeOfRawData > MAX_NOF_SECTION_SIZE || section->VirtualSize > MAX_NOF_SECTION_SIZE)
+			ExRaiseStatus(STATUS_INVALID_IMAGE_FORMAT);
+	}
 	coff.SecMap = AllocateMemory<PSECTION_MAP>(coff.Header->NumberOfSections * sizeof(SECTION_MAP), false);
 
 	if (!coff.SecMap)
@@ -155,14 +188,32 @@ NTSTATUS NofLoader::Execute() const {
 	tMainFunction Main = nullptr;
 
 	for (UINT32 index = 0; index < coff.Header->NumberOfSymbols; index++) {
-		if (coff.Symbol[index].First.Name[0]) {
-			if (strncmp(coff.Symbol[index].First.Name, entryName, entryNameSize) == 0) {
-				status = STATUS_SUCCESS;
-				Main = reinterpret_cast<tMainFunction>(coff.SecMap[coff.Symbol[index].SectionNumber - 1].Ptr + 
-					coff.Symbol[index].Value);
-				Main(parameter, parameterSize);
-				break;
-			}
+		const auto& symbol = coff.Symbol[index];
+		if (symbol.SectionNumber == 0 || symbol.SectionNumber > coff.Header->NumberOfSections ||
+			!coff.SecMap[symbol.SectionNumber - 1].Ptr ||
+			symbol.Value >= coff.SecMap[symbol.SectionNumber - 1].Size)
+			continue;
+		const CHAR* name = symbol.First.Name;
+		SIZE_T nameLength = sizeof(symbol.First.Name);
+		if (symbol.First.Value[0] == 0) {
+			auto stringTable = reinterpret_cast<const UCHAR*>(coff.Symbol + coff.Header->NumberOfSymbols);
+			ULONG stringTableSize = 0;
+			if (!NT_SUCCESS(CopyKernelBuffer(&stringTableSize, sizeof(stringTableSize),
+				stringTable, sizeof(stringTableSize))))
+				continue;
+			ULONG nameOffset = symbol.First.Value[1];
+			if (nameOffset < sizeof(ULONG) || nameOffset >= stringTableSize)
+				continue;
+			name = reinterpret_cast<const CHAR*>(stringTable + nameOffset);
+			nameLength = strnlen_s(name, stringTableSize - nameOffset);
+		} else {
+			nameLength = strnlen_s(name, sizeof(symbol.First.Name));
+		}
+		if (nameLength == entryNameSize && RtlCompareMemory(name, entryName, entryNameSize) == entryNameSize) {
+			status = STATUS_SUCCESS;
+			Main = reinterpret_cast<tMainFunction>(coff.SecMap[symbol.SectionNumber - 1].Ptr + symbol.Value);
+			Main(parameter, parameterSize);
+			break;
 		}
 	}
 
@@ -183,17 +234,32 @@ _IRQL_requires_(PASSIVE_LEVEL)
 PCHAR NofLoader::ProcessSymbol(_In_ LPSTR symbolName) const noexcept {
 	UNICODE_STRING uFunctionName = { 0 };
 	PCHAR functionAddress = NULL;
-	PCHAR trimmedSymbolName = strstr(symbolName, IMPORT_FUNCTION_PREFIX) + strlen(IMPORT_FUNCTION_PREFIX);
-	PCHAR functionName = strstr(trimmedSymbolName, SYMBOL_DELIMITER) + 1;
+	constexpr SIZE_T prefixLength = sizeof(IMPORT_FUNCTION_PREFIX) - 1;
+	if (strncmp(symbolName, IMPORT_FUNCTION_PREFIX, prefixLength) != 0)
+		return nullptr;
+	PCHAR trimmedSymbolName = symbolName + prefixLength;
+	PCHAR delimiter = strchr(trimmedSymbolName, '$');
+	if (!delimiter || delimiter == trimmedSymbolName || !delimiter[1] || strchr(delimiter + 1, '$'))
+		return nullptr;
+	PCHAR functionName = delimiter + 1;
+	SIZE_T libraryLength = delimiter - trimmedSymbolName;
+	if (libraryLength == sizeof(NIDHOGG_SYMBOL) - 1 &&
+		strncmp(trimmedSymbolName, NIDHOGG_SYMBOL, libraryLength) == 0)
+		return static_cast<PCHAR>(ResolveNidhoggNofImport(functionName));
+	if (!((libraryLength == sizeof(NTOSKRNL_SYMBOL) - 1 &&
+		strncmp(trimmedSymbolName, NTOSKRNL_SYMBOL, libraryLength) == 0) ||
+		(libraryLength == sizeof(NTDLL_SYMBOL) - 1 &&
+		strncmp(trimmedSymbolName, NTDLL_SYMBOL, libraryLength) == 0)))
+		return nullptr;
 	NTSTATUS status = ConvertAnsiToUnicode(functionName, &uFunctionName);
 
 	if (!NT_SUCCESS(status)) {
 		return nullptr;
 	}
 
-	if (strncmp(trimmedSymbolName, NTOSKRNL_SYMBOL, strlen(NTOSKRNL_SYMBOL)) == 0)
+	if (libraryLength == sizeof(NTOSKRNL_SYMBOL) - 1)
 		functionAddress = static_cast<PCHAR>(MmGetSystemRoutineAddress(&uFunctionName));
-	else if (strncmp(trimmedSymbolName, NTDLL_SYMBOL, strlen(NTDLL_SYMBOL)) == 0)
+	else
 		functionAddress = static_cast<PCHAR>(GetSSDTFunctionAddress(ssdt, functionName));
 
 	if (uFunctionName.Length != 0) {
@@ -234,12 +300,12 @@ NTSTATUS NofLoader::ProcessSections() {
 			sizeof(COFF_FILE_HEADER) + 
 			(sizeof(COFF_SECTION) * sectionIndex));
 
-		if (coff.Section->NumberOfRelocations == 0 || coff.Section->PointerToRelocations == 0)
+		if (coff.Section->NumberOfRelocations == 0)
 			continue;
 
-		if (coff.Section->PointerToRelocations >= coff.DataSize ||
-			(coff.Section->PointerToRelocations + 
-			(coff.Section->NumberOfRelocations * sizeof(COFF_RELOC))) > coff.DataSize) {
+		if (!coff.SecMap[sectionIndex].Ptr ||
+			!NofRangeValid(coff.Section->PointerToRelocations,
+				static_cast<SIZE_T>(coff.Section->NumberOfRelocations) * sizeof(COFF_RELOC), coff.DataSize)) {
 			status = STATUS_INVALID_PARAMETER;
 			break;
 		}
@@ -248,8 +314,16 @@ NTSTATUS NofLoader::ProcessSections() {
 			coff.Section->PointerToRelocations);
 
 		for (UINT16 relocIndex = 0; relocIndex < coff.Section->NumberOfRelocations; relocIndex++) {
+			SIZE_T width = coff.Reloc->Type == IMAGE_REL_AMD64_ADDR64 ? sizeof(UINT64) : sizeof(UINT32);
+			if ((coff.Reloc->Type != IMAGE_REL_AMD64_ADDR64 &&
+				coff.Reloc->Type != IMAGE_REL_AMD64_ADDR32NB &&
+				(coff.Reloc->Type < IMAGE_REL_AMD64_REL32 || coff.Reloc->Type > IMAGE_REL_AMD64_REL32_5)) ||
+				!NofRangeValid(coff.Reloc->VirtualAddress, width, coff.SecMap[sectionIndex].Size)) {
+				status = STATUS_INVALID_IMAGE_FORMAT;
+				break;
+			}
 			if (coff.Reloc->SymbolTableIndex >= coff.Header->NumberOfSymbols) {
-				status = STATUS_NO_DATA_DETECTED;
+				status = STATUS_INVALID_IMAGE_FORMAT;
 				break;
 			}
 
@@ -257,7 +331,17 @@ NTSTATUS NofLoader::ProcessSections() {
 			
 			if (relocSymbol->First.Name[0] == 0) {
 				symbol = relocSymbol->First.Value[1];
-				symbolName = (reinterpret_cast<PCHAR>(coff.Symbol + coff.Header->NumberOfSymbols)) + symbol;
+				auto stringTable = reinterpret_cast<PUCHAR>(coff.Symbol + coff.Header->NumberOfSymbols);
+				ULONG stringTableSize = 0;
+				status = CopyKernelBuffer(&stringTableSize, sizeof(stringTableSize),
+					stringTable, sizeof(stringTableSize));
+				if (!NT_SUCCESS(status)) break;
+				if (symbol < sizeof(ULONG) || symbol >= stringTableSize ||
+					!memchr(stringTable + symbol, 0, stringTableSize - symbol)) {
+					status = STATUS_INVALID_IMAGE_FORMAT;
+					break;
+				}
+				symbolName = reinterpret_cast<PCHAR>(stringTable + symbol);
 				pFunction = ProcessSymbol(symbolName);
 
 				if (!pFunction) {
@@ -287,11 +371,14 @@ NTSTATUS NofLoader::ProcessSections() {
 					}
 				}
 				else if (coff.Reloc->Type == IMAGE_REL_AMD64_REL32) {
-					relativeOffset = static_cast<UINT32>((coff.FunMap + (functionIndex * 8)) - 
-						(coff.SecMap[sectionIndex].Ptr + 
-						coff.Reloc->VirtualAddress + 4));
-
-					if (relativeOffset > MAX_OFFSET) {
+					if (functionIndex >= COFF_FUNMAP_SIZE / sizeof(UINT64)) {
+						status = STATUS_INVALID_IMAGE_FORMAT;
+						break;
+					}
+					LONGLONG displacement = reinterpret_cast<LONGLONG>(coff.FunMap + functionIndex * sizeof(UINT64)) -
+						reinterpret_cast<LONGLONG>(coff.SecMap[sectionIndex].Ptr +
+							coff.Reloc->VirtualAddress + sizeof(UINT32));
+					if (displacement < -2147483648LL || displacement > 2147483647LL) {
 						status = STATUS_ABANDONED;
 						break;
 					}
@@ -305,7 +392,7 @@ NTSTATUS NofLoader::ProcessSections() {
 						break;
 					}
 
-					offset = relativeOffset;
+					offset = static_cast<UINT32>(static_cast<LONG>(displacement));
 					err = memcpy_s(coff.SecMap[sectionIndex].Ptr + coff.Reloc->VirtualAddress,
 						sizeof(UINT32), 
 						&offset, 
@@ -345,9 +432,18 @@ NTSTATUS NofLoader::ProcessSections() {
 						break;
 					}
 				}
+				else {
+					status = STATUS_INVALID_IMAGE_FORMAT;
+					break;
+				}
 			}
 			else {
 				if (relocSymbol->SectionNumber > 0 && relocSymbol->SectionNumber <= coff.Header->NumberOfSections) {
+					if (!coff.SecMap[relocSymbol->SectionNumber - 1].Ptr ||
+						relocSymbol->Value >= coff.SecMap[relocSymbol->SectionNumber - 1].Size) {
+						status = STATUS_INVALID_IMAGE_FORMAT;
+						break;
+					}
 					targetAddress = coff.SecMap[relocSymbol->SectionNumber - 1].Ptr + relocSymbol->Value;
 
 					if (coff.Reloc->Type == IMAGE_REL_AMD64_ADDR64) {
@@ -435,6 +531,10 @@ NTSTATUS NofLoader::ProcessSections() {
 							break;
 						}
 					}
+				}
+				else {
+					status = STATUS_INVALID_IMAGE_FORMAT;
+					break;
 				}
 			}
 			coff.Reloc = reinterpret_cast<PCOFF_RELOC>(reinterpret_cast<PUCHAR>(coff.Reloc) + sizeof(COFF_RELOC));

@@ -1268,7 +1268,7 @@ NTSTATUS NidhoggDeviceControl(_Inout_ PDEVICE_OBJECT DeviceObject, _Inout_ PIRP 
 			status = STATUS_INVALID_PARAMETER;
 			break;
 		}
-		if (KeGetCurrentIrql() != PASSIVE_LEVEL || WindowsBuildNumber < WIN_11_24H2) {
+		if (KeGetCurrentIrql() != PASSIVE_LEVEL) {
 			status = STATUS_NOT_SUPPORTED;
 			break;
 		}

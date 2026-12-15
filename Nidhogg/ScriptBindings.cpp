@@ -9,12 +9,14 @@
 #include "NetworkHandler.h"
 #include "AntiAnalysisHandler.h"
 #include "ScriptBindingsExtended.h"
+#include "NofApi.h"
+#include "NofApiResults.h"
 #include "NidhoggConfig.h"
 #include "MemoryAllocator.hpp"
+#include "MemoryHelper.h"
 
 namespace {
 	constexpr SIZE_T MaxListItems = 128;
-	constexpr ULONG ScriptPoolTag = 'hdiN';
 
 	class RootedValue {
 		JSContext* context;
@@ -68,220 +70,168 @@ namespace {
 	}
 
 	JSValue ListCallbacks(JSContext* ctx, MquickjsNidhoggMethod method, ULONG type) {
-		if (!NidhoggAntiAnalysisHandler || ScriptDeadlineExceeded())
-			return JS_ThrowInternalError(ctx, "callback listing unavailable");
-		SIZE_T count = 0;
-		NTSTATUS status = STATUS_INVALID_PARAMETER;
+		if (ScriptDeadlineExceeded())
+			return JS_ThrowInternalError(ctx, "script deadline exceeded");
+		NofApiObCallbackList ob{ {sizeof(NofApiObCallbackList), NIDHOGG_NOF_API_VERSION}, type };
+		NofApiPsRoutineList ps{ {sizeof(NofApiPsRoutineList), NIDHOGG_NOF_API_VERSION}, type };
+		NofApiCmCallbackList cm{ {sizeof(NofApiCmCallbackList), NIDHOGG_NOF_API_VERSION} };
+		NTSTATUS status = method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS ? nidhogg$ListObcallbacks(&ob) :
+			method == MQUICKJS_NIDHOGG_LIST_PSROUTINES ? nidhogg$ListPsroutines(&ps) :
+			nidhogg$ListRegcallbacks(&cm);
+		if (status != STATUS_BUFFER_TOO_SMALL && !NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "callback listing failed: 0x%08X", status);
+		ULONG count = method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS ? ob.Required :
+			method == MQUICKJS_NIDHOGG_LIST_PSROUTINES ? ps.Required : cm.Required;
+		SIZE_T itemSize = method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS ? sizeof(NofApiObCallbackEntry) :
+			method == MQUICKJS_NIDHOGG_LIST_PSROUTINES ? sizeof(NofApiPsRoutineEntry) : sizeof(NofApiCmCallbackEntry);
+		MemoryAllocator<PUCHAR> storage;
+		if (count && !storage.Alloc(count * itemSize))
+			return JS_ThrowOutOfMemory(ctx);
 		if (method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS) {
-			IoctlCallbackList<ObCallback> list{};
-			list.Type = static_cast<CallbackType>(type);
-			status = NidhoggAntiAnalysisHandler->ListObCallbacks(&list, KernelMode);
-			count = list.Count;
+			ob.Items = reinterpret_cast<NofApiObCallbackEntry*>(storage.Get());
+			ob.Capacity = count;
+			status = nidhogg$ListObcallbacks(&ob);
 		} else if (method == MQUICKJS_NIDHOGG_LIST_PSROUTINES) {
-			IoctlCallbackList<PsRoutine> list{};
-			list.Type = static_cast<CallbackType>(type);
-			status = NidhoggAntiAnalysisHandler->ListPsNotifyRoutines(&list, KernelMode);
-			count = list.Count;
+			ps.Items = reinterpret_cast<NofApiPsRoutineEntry*>(storage.Get());
+			ps.Capacity = count;
+			status = nidhogg$ListPsroutines(&ps);
 		} else {
-			IoctlCallbackList<CmCallback> list{};
-			list.Type = CmRegistryType;
-			status = NidhoggAntiAnalysisHandler->ListRegistryCallbacks(&list, KernelMode);
-			count = list.Count;
+			cm.Items = reinterpret_cast<NofApiCmCallbackEntry*>(storage.Get());
+			cm.Capacity = count;
+			status = nidhogg$ListRegcallbacks(&cm);
 		}
 		if (!NT_SUCCESS(status))
-			return JS_ThrowInternalError(ctx, "callback listing failed: 0x%08X", status);
-		if (count > MaxListItems)
-			return JS_ThrowRangeError(ctx, "Nidhogg list exceeds limit");
-		SIZE_T itemSize = method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS ? sizeof(ObCallback) :
-			method == MQUICKJS_NIDHOGG_LIST_PSROUTINES ? sizeof(PsRoutine) : sizeof(CmCallback);
-		PVOID storage = count ? AllocateMemory<PVOID>(count * itemSize) : nullptr;
-		if (count && !storage)
-			return JS_ThrowOutOfMemory(ctx);
-		if (storage) RtlZeroMemory(storage, count * itemSize);
-		SIZE_T actualCount = count;
-		if (count && method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS) {
-			IoctlCallbackList<ObCallback> list{};
-			list.Type = static_cast<CallbackType>(type);
-			list.Count = count;
-			list.Callbacks = static_cast<ObCallback*>(storage);
-			status = NidhoggAntiAnalysisHandler->ListObCallbacks(&list, KernelMode);
-			actualCount = list.Count;
-		} else if (count && method == MQUICKJS_NIDHOGG_LIST_PSROUTINES) {
-			IoctlCallbackList<PsRoutine> list{};
-			list.Type = static_cast<CallbackType>(type);
-			list.Count = count;
-			list.Callbacks = static_cast<PsRoutine*>(storage);
-			status = NidhoggAntiAnalysisHandler->ListPsNotifyRoutines(&list, KernelMode);
-			actualCount = list.Count;
-		} else if (count) {
-			IoctlCallbackList<CmCallback> list{};
-			list.Type = CmRegistryType;
-			list.Count = count;
-			list.Callbacks = static_cast<CmCallback*>(storage);
-			status = NidhoggAntiAnalysisHandler->ListRegistryCallbacks(&list, KernelMode);
-			actualCount = list.Count;
-		}
-		if (!NT_SUCCESS(status) || actualCount != count) {
-			if (storage) ExFreePoolWithTag(storage, ScriptPoolTag);
-			return JS_ThrowInternalError(ctx, "callback list changed during read");
-		}
+			return JS_ThrowInternalError(ctx, "callback list changed during read: 0x%08X", status);
 		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(count)));
 		bool failed = JS_IsException(result.Get());
-		for (SIZE_T i = 0; i < count && !failed; ++i) {
+		for (ULONG i = 0; i < count && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get());
 			if (failed) break;
 			if (method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS) {
-				const ObCallback& item = static_cast<ObCallback*>(storage)[i];
-				failed = !SetProperty(ctx, entry.Get(), "preOperation", NewAddress(ctx, reinterpret_cast<ULONG_PTR>(item.PreOperation))) ||
-					!SetProperty(ctx, entry.Get(), "postOperation", NewAddress(ctx, reinterpret_cast<ULONG_PTR>(item.PostOperation))) ||
+				const auto& item = ob.Items[i];
+				failed = !SetProperty(ctx, entry.Get(), "preOperation", NewAddress(ctx, item.PreOperation)) ||
+					!SetProperty(ctx, entry.Get(), "postOperation", NewAddress(ctx, item.PostOperation)) ||
 					!SetProperty(ctx, entry.Get(), "driverName", NewDriverName(ctx, item.DriverName));
 			} else if (method == MQUICKJS_NIDHOGG_LIST_PSROUTINES) {
-				const PsRoutine& item = static_cast<PsRoutine*>(storage)[i];
+				const auto& item = ps.Items[i];
 				failed = !SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, item.CallbackAddress)) ||
 					!SetProperty(ctx, entry.Get(), "driverName", NewDriverName(ctx, item.DriverName));
 			} else {
-				const CmCallback& item = static_cast<CmCallback*>(storage)[i];
+				const auto& item = cm.Items[i];
 				failed = !SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, item.CallbackAddress)) ||
 					!SetProperty(ctx, entry.Get(), "context", NewAddress(ctx, item.Context)) ||
 					!SetProperty(ctx, entry.Get(), "driverName", NewDriverName(ctx, item.DriverName));
 			}
 			if (!failed) failed = !SetItem(ctx, result.Get(), i, entry.Get());
 		}
-		if (storage) ExFreePoolWithTag(storage, ScriptPoolTag);
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
 	}
 
 	JSValue ListDisabledCallbacks(JSContext* ctx) {
-		if (!NidhoggAntiAnalysisHandler || ScriptDeadlineExceeded())
-			return JS_ThrowInternalError(ctx, "callback listing unavailable");
-		const SIZE_T headerSize = FIELD_OFFSET(IoctlDisabledCallbackList, Callbacks);
-		const SIZE_T bytes = headerSize + MaxListItems * sizeof(IoctlDisabledCallbackEntry);
-		auto list = AllocateMemory<IoctlDisabledCallbackList*>(bytes);
-		if (!list) return JS_ThrowOutOfMemory(ctx);
-		SIZE_T written = 0;
-		NTSTATUS status = NidhoggAntiAnalysisHandler->ListDisabledCallbacks(list, MaxListItems, &written);
-		if (!NT_SUCCESS(status) || list->Count > MaxListItems || written > bytes) {
-			ExFreePoolWithTag(list, ScriptPoolTag);
-			return JS_ThrowRangeError(ctx, "Nidhogg disabled callback list failed or exceeds limit");
-		}
-		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(list->Count)));
+		if (ScriptDeadlineExceeded())
+			return JS_ThrowInternalError(ctx, "script deadline exceeded");
+		NofApiDisabledCallbackEntry items[MaxListItems]{};
+		NofApiDisabledCallbackList list{ {sizeof(NofApiDisabledCallbackList), NIDHOGG_NOF_API_VERSION},
+			static_cast<ULONG>(MaxListItems), 0, items };
+		NTSTATUS status = nidhogg$ListDisabledCallbacks(&list);
+		if (!NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg disabled callback list failed: 0x%08X", status);
+		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(list.Required)));
 		bool failed = JS_IsException(result.Get());
-		for (SIZE_T i = 0; i < list->Count && !failed; ++i) {
+		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get()) ||
-				!SetProperty(ctx, entry.Get(), "type", JS_NewUint32(ctx, list->Callbacks[i].Type)) ||
-				!SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, list->Callbacks[i].CallbackAddress)) ||
+				!SetProperty(ctx, entry.Get(), "type", JS_NewUint32(ctx, items[i].Type)) ||
+				!SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, items[i].CallbackAddress)) ||
 				!SetItem(ctx, result.Get(), i, entry.Get());
 		}
-		ExFreePoolWithTag(list, ScriptPoolTag);
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
 	}
 
 	JSValue ListFiles(JSContext* ctx) {
-		if (!Features.FileProtection || !NidhoggFileHandler)
-			return JS_ThrowInternalError(ctx, "file protection unavailable");
 		if (ScriptDeadlineExceeded())
 			return JS_ThrowInternalError(ctx, "script deadline exceeded");
-		IoctlFileList list{};
-		list.Type = FileType::Protected;
-		if (!NidhoggFileHandler->ListProtectedFiles(&list, KernelMode))
-			return JS_ThrowInternalError(ctx, "Nidhogg file list failed");
-		SIZE_T count = list.Count;
-		if (count > MaxListItems)
-			return JS_ThrowRangeError(ctx, "Nidhogg list exceeds limit");
-		SIZE_T bytes = count * (sizeof(WCHAR*) + MAX_PATH * sizeof(WCHAR));
-		PVOID storage = count ? AllocateMemory<PVOID>(bytes) : nullptr;
-		if (count && !storage)
+		NofApiFileList list{ {sizeof(NofApiFileList), NIDHOGG_NOF_API_VERSION},
+			static_cast<ULONG>(FileType::Protected) };
+		NTSTATUS status = nidhogg$ListFiles(&list);
+		if (status != STATUS_BUFFER_TOO_SMALL && !NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg file list failed: 0x%08X", status);
+		MemoryAllocator<NofApiFileEntry*> files;
+		if (list.Required && !files.Alloc(list.Required * sizeof(NofApiFileEntry)))
 			return JS_ThrowOutOfMemory(ctx);
-		if (count) {
-			list.Files = static_cast<WCHAR**>(storage);
-			WCHAR* strings = reinterpret_cast<WCHAR*>(list.Files + count);
-			RtlZeroMemory(storage, bytes);
-			for (SIZE_T i = 0; i < count; ++i)
-				list.Files[i] = strings + i * MAX_PATH;
-			if (!NidhoggFileHandler->ListProtectedFiles(&list, KernelMode) || list.Count != count) {
-				ExFreePoolWithTag(storage, ScriptPoolTag);
-				return JS_ThrowInternalError(ctx, "Nidhogg file list changed during read");
-			}
-		}
-		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(count)));
+		list.Items = files.Get();
+		list.Capacity = list.Required;
+		status = nidhogg$ListFiles(&list);
+		if (!NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg file list changed during read: 0x%08X", status);
+		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(list.Required)));
 		bool failed = JS_IsException(result.Get());
-		for (SIZE_T i = 0; i < count && !failed; ++i) {
-			JSValue value = NewWideString(ctx, list.Files[i], MAX_PATH);
+		for (ULONG i = 0; i < list.Required && !failed; ++i) {
+			JSValue value = NewWideString(ctx, files.Get()[i].Path, MAX_PATH);
 			failed = !SetItem(ctx, result.Get(), i, value);
 		}
-		if (storage)
-			ExFreePoolWithTag(storage, ScriptPoolTag);
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
 	}
 
 	JSValue ListRegistry(JSContext* ctx, ULONG type) {
-		if (!Features.RegistryFeatures || !NidhoggRegistryHandler)
-			return JS_ThrowInternalError(ctx, "registry features unavailable");
-		IoctlRegistryList list{};
-		list.Type = static_cast<RegItemType>(type);
-		if (ScriptDeadlineExceeded() || !NidhoggRegistryHandler->ListRegistryItems(&list, KernelMode))
-			return JS_ThrowInternalError(ctx, "Nidhogg registry list failed");
-		SIZE_T count = list.Count;
-		if (count > MaxListItems)
-			return JS_ThrowRangeError(ctx, "Nidhogg list exceeds limit");
-		list.Items = count ? AllocateMemory<IoctlRegItem*>(count * sizeof(IoctlRegItem)) : nullptr;
-		if (count && !list.Items)
+		if (ScriptDeadlineExceeded())
+			return JS_ThrowInternalError(ctx, "script deadline exceeded");
+		NofApiRegistryList list{ {sizeof(NofApiRegistryList), NIDHOGG_NOF_API_VERSION}, type };
+		NTSTATUS status = nidhogg$ListRegitems(&list);
+		if (status != STATUS_BUFFER_TOO_SMALL && !NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg registry list failed: 0x%08X", status);
+		MemoryAllocator<NofApiRegistryEntry*> items;
+		if (list.Required && !items.Alloc(list.Required * sizeof(NofApiRegistryEntry)))
 			return JS_ThrowOutOfMemory(ctx);
-		if (count) {
-			RtlZeroMemory(list.Items, count * sizeof(IoctlRegItem));
-			if (!NidhoggRegistryHandler->ListRegistryItems(&list, KernelMode) || list.Count != count) {
-				ExFreePoolWithTag(list.Items, ScriptPoolTag);
-				return JS_ThrowInternalError(ctx, "Nidhogg registry list changed during read");
-			}
-		}
-		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(count)));
+		list.Items = items.Get();
+		list.Capacity = list.Required;
+		status = nidhogg$ListRegitems(&list);
+		if (!NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg registry list changed during read: 0x%08X", status);
+		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(list.Required)));
 		bool failed = JS_IsException(result.Get());
-		for (SIZE_T i = 0; i < count && !failed; ++i) {
+		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get()) ||
-				!SetProperty(ctx, entry.Get(), "type", JS_NewUint32(ctx, static_cast<ULONG>(list.Items[i].Type))) ||
-				!SetProperty(ctx, entry.Get(), "keyPath", NewWideString(ctx, list.Items[i].KeyPath, REG_KEY_LEN));
-			if (!failed && (list.Items[i].Type == RegItemType::ProtectedValue || list.Items[i].Type == RegItemType::HiddenValue))
-				failed = !SetProperty(ctx, entry.Get(), "valueName", NewWideString(ctx, list.Items[i].ValueName, REG_VALUE_LEN));
+				!SetProperty(ctx, entry.Get(), "type", JS_NewUint32(ctx, items.Get()[i].Type)) ||
+				!SetProperty(ctx, entry.Get(), "keyPath", NewWideString(ctx, items.Get()[i].KeyPath, REG_KEY_LEN));
+			if (!failed && (items.Get()[i].Type == static_cast<ULONG>(RegItemType::ProtectedValue) ||
+				items.Get()[i].Type == static_cast<ULONG>(RegItemType::HiddenValue)))
+				failed = !SetProperty(ctx, entry.Get(), "valueName", NewWideString(ctx, items.Get()[i].ValueName, REG_VALUE_LEN));
 			if (!failed) failed = !SetItem(ctx, result.Get(), i, entry.Get());
 		}
-		if (list.Items)
-			ExFreePoolWithTag(list.Items, ScriptPoolTag);
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
 	}
 
 	JSValue ListPorts(JSContext* ctx, ULONG type) {
-		IoctlHiddenPorts list{};
-		list.Type = static_cast<PortType>(type);
-		if (ScriptDeadlineExceeded() || !NidhoggNetworkHandler->ListHiddenPorts(&list, KernelMode))
-			return JS_ThrowInternalError(ctx, "Nidhogg port list failed");
-		SIZE_T count = list.Count;
-		if (count > MaxListItems)
-			return JS_ThrowRangeError(ctx, "Nidhogg list exceeds limit");
-		list.Ports = count ? AllocateMemory<IoctlHiddenPortEntry*>(count * sizeof(IoctlHiddenPortEntry)) : nullptr;
-		if (count && !list.Ports)
+		if (ScriptDeadlineExceeded())
+			return JS_ThrowInternalError(ctx, "script deadline exceeded");
+		NofApiPortList list{ {sizeof(NofApiPortList), NIDHOGG_NOF_API_VERSION}, type };
+		NTSTATUS status = nidhogg$ListHiddenPorts(&list);
+		if (status != STATUS_BUFFER_TOO_SMALL && !NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg port list failed: 0x%08X", status);
+		MemoryAllocator<NofApiPortEntry*> ports;
+		if (list.Required && !ports.Alloc(list.Required * sizeof(NofApiPortEntry)))
 			return JS_ThrowOutOfMemory(ctx);
-		if (count && (!NidhoggNetworkHandler->ListHiddenPorts(&list, KernelMode) || list.Count != count)) {
-			ExFreePoolWithTag(list.Ports, ScriptPoolTag);
-			return JS_ThrowInternalError(ctx, "Nidhogg port list changed during read");
-		}
-		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(count)));
+		list.Items = ports.Get();
+		list.Capacity = list.Required;
+		status = nidhogg$ListHiddenPorts(&list);
+		if (!NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg port list changed during read: 0x%08X", status);
+		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(list.Required)));
 		bool failed = JS_IsException(result.Get());
-		for (SIZE_T i = 0; i < count && !failed; ++i) {
+		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get()) ||
-				!SetProperty(ctx, entry.Get(), "port", JS_NewUint32(ctx, list.Ports[i].Port)) ||
-				!SetProperty(ctx, entry.Get(), "remote", JS_NewBool(list.Ports[i].Remote)) ||
+				!SetProperty(ctx, entry.Get(), "port", JS_NewUint32(ctx, ports.Get()[i].Port)) ||
+				!SetProperty(ctx, entry.Get(), "remote", JS_NewBool(ports.Get()[i].Remote != 0)) ||
 				!SetItem(ctx, result.Get(), i, entry.Get());
 		}
-		if (list.Ports)
-			ExFreePoolWithTag(list.Ports, ScriptPoolTag);
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
 	}
@@ -321,7 +271,8 @@ namespace {
 		const char* string = JS_ToCStringLen(ctx, &length, value, &buffer);
 		if (!string || length == 0 || length >= capacity || memchr(string, 0, length))
 			return false;
-		RtlCopyMemory(result, string, length);
+		if (!NT_SUCCESS(CopyKernelBuffer(result, capacity, string, length)))
+			return false;
 		result[length] = 0;
 		return true;
 	}
@@ -343,27 +294,99 @@ namespace {
 		return true;
 	}
 
-	NTSTATUS Call(PDEVICE_OBJECT device, ULONG code, void* input, ULONG inputLength,
-		void* output = nullptr, ULONG outputLength = 0) {
-		KEVENT event{};
-		IO_STATUS_BLOCK ioStatus{};
-		KeInitializeEvent(&event, NotificationEvent, FALSE);
-		PIRP irp = IoBuildDeviceIoControlRequest(code, device, input, inputLength,
-			output, outputLength, FALSE, &event, &ioStatus);
-		if (!irp)
-			return STATUS_INSUFFICIENT_RESOURCES;
-		NTSTATUS status = IoCallDriver(device, irp);
-		if (status == STATUS_PENDING) {
-			KeWaitForSingleObject(&event, Executive, KernelMode, FALSE, nullptr);
-			status = ioStatus.Status;
-		}
-		return NT_SUCCESS(status) ? ioStatus.Status : status;
-	}
-
 	JSValue CallStatus(JSContext* ctx, PDEVICE_OBJECT device, ULONG code, void* input, ULONG size) {
 		if (ScriptDeadlineExceeded())
 			return JS_ThrowInternalError(ctx, "script deadline exceeded");
-		NTSTATUS status = Call(device, code, input, size);
+		NTSTATUS status = STATUS_INVALID_PARAMETER;
+		switch (code) {
+		case IOCTL_PROTECT_UNPROTECT_PROCESS:
+		case IOCTL_HIDE_UNHIDE_PROCESS: {
+			const auto& value = *static_cast<IoctlProcessEntry*>(input);
+			NofApiProcessState request{ {sizeof(request), NIDHOGG_NOF_API_VERSION}, value.Pid,
+				static_cast<UCHAR>(value.Protect) };
+			status = code == IOCTL_PROTECT_UNPROTECT_PROCESS ?
+				nidhogg$ProtectUnprotectProcess(&request) : nidhogg$HideUnhideProcess(&request);
+			break;
+		}
+		case IOCTL_ELEVATE_PROCESS: {
+			NofApiProcessId request{ {sizeof(request), NIDHOGG_NOF_API_VERSION},
+				*static_cast<ULONG*>(input) };
+			status = nidhogg$ElevateProcess(&request);
+			break;
+		}
+		case IOCTL_CLEAR_PROCESSES:
+		case IOCTL_CLEAR_THREADS:
+		case IOCTL_CLEAR_PROTECTED_FILES:
+		case IOCTL_CLEAR_REGITEMS:
+		case IOCTL_CLEAR_HIDDEN_PORTS: {
+			NofApiTypeRequest request{ {sizeof(request), NIDHOGG_NOF_API_VERSION},
+				*static_cast<ULONG*>(input) };
+			if (code == IOCTL_CLEAR_PROCESSES) status = nidhogg$ClearProcesses(&request);
+			else if (code == IOCTL_CLEAR_THREADS) status = nidhogg$ClearThreads(&request);
+			else if (code == IOCTL_CLEAR_PROTECTED_FILES) status = nidhogg$ClearProtectedFiles(&request);
+			else if (code == IOCTL_CLEAR_REGITEMS) status = nidhogg$ClearRegitems(&request);
+			else status = nidhogg$ClearHiddenPorts(&request);
+			break;
+		}
+		case IOCTL_SET_PROCESS_SIGNATURE_LEVEL: {
+			const auto& value = *static_cast<IoctlProcessSignature*>(input);
+			NofApiProcessSignature request{ {sizeof(request), NIDHOGG_NOF_API_VERSION},
+				value.Pid, value.SignerType, value.SignatureSigner };
+			status = nidhogg$SetProcessSignatureLevel(&request);
+			break;
+		}
+		case IOCTL_PROTECT_UNPROTECT_THREAD:
+		case IOCTL_HIDE_UNHIDE_THREAD: {
+			const auto& value = *static_cast<IoctlThreadEntry*>(input);
+			NofApiThreadState request{ {sizeof(request), NIDHOGG_NOF_API_VERSION}, value.Tid,
+				static_cast<UCHAR>(value.Protect) };
+			status = code == IOCTL_PROTECT_UNPROTECT_THREAD ?
+				nidhogg$ProtectUnprotectThread(&request) : nidhogg$HideUnhideThread(&request);
+			break;
+		}
+		case IOCTL_PROTECT_UNPROTECT_FILE: {
+			const auto& value = *static_cast<IoctlFileItem*>(input);
+			NofApiFileState request{ {sizeof(request), NIDHOGG_NOF_API_VERSION} };
+			SIZE_T pathBytes = (wcsnlen_s(value.FilePath, RTL_NUMBER_OF(request.Path)) + 1) * sizeof(WCHAR);
+			status = CopyKernelBuffer(request.Path, sizeof(request.Path), value.FilePath, pathBytes);
+			if (!NT_SUCCESS(status)) break;
+			request.Enabled = static_cast<UCHAR>(value.Protect);
+			status = nidhogg$ProtectUnprotectFile(&request);
+			break;
+		}
+		case IOCTL_PROTECT_HIDE_REGITEM:
+		case IOCTL_UNPROTECT_UNHIDE_REGITEM: {
+			const auto& value = *static_cast<IoctlRegItem*>(input);
+			NofApiRegistryItem request{ {sizeof(request), NIDHOGG_NOF_API_VERSION},
+				static_cast<ULONG>(value.Type) };
+			status = CopyKernelBuffer(request.KeyPath, sizeof(request.KeyPath),
+				value.KeyPath, sizeof(value.KeyPath));
+			if (!NT_SUCCESS(status)) break;
+			status = CopyKernelBuffer(request.ValueName, sizeof(request.ValueName),
+				value.ValueName, sizeof(value.ValueName));
+			if (!NT_SUCCESS(status)) break;
+			status = code == IOCTL_PROTECT_HIDE_REGITEM ?
+				nidhogg$ProtectHideRegitem(&request) : nidhogg$UnprotectUnhideRegitem(&request);
+			break;
+		}
+		case IOCTL_ENABLE_DISABLE_ETWTI: {
+			NofApiBooleanRequest request{ {sizeof(request), NIDHOGG_NOF_API_VERSION},
+				static_cast<UCHAR>(*static_cast<bool*>(input)) };
+			status = nidhogg$EnableDisableEtwti(&request);
+			break;
+		}
+		case IOCTL_HIDE_UNHIDE_PORT: {
+			const auto& value = *static_cast<IoctlHiddenPort*>(input);
+			NofApiPortState request{ {sizeof(request), NIDHOGG_NOF_API_VERSION},
+				static_cast<ULONG>(value.Type), value.Port, static_cast<UCHAR>(value.Remote),
+				static_cast<UCHAR>(value.Hide) };
+			status = nidhogg$HideUnhidePort(&request);
+			break;
+		}
+		default:
+			status = NofApiCallIoctl(device, code, input, size);
+			break;
+		}
 		if (ScriptDeadlineExceeded())
 			return JS_ThrowInternalError(ctx, "script deadline exceeded");
 		if (!NT_SUCCESS(status))
@@ -372,67 +395,23 @@ namespace {
 	}
 
 	JSValue ListIds(JSContext* ctx, ULONG type, bool threads) {
-		ULONG* ids = nullptr;
-		SIZE_T count = 0;
-		bool success = false;
 		if (ScriptDeadlineExceeded())
 			return JS_ThrowInternalError(ctx, "script deadline exceeded");
-		if (threads) {
-			IoctlThreadList list{};
-			list.Type = static_cast<ThreadType>(type);
-			if (type == static_cast<ULONG>(ThreadType::Protected) && !Features.ThreadProtection)
-				return JS_ThrowInternalError(ctx, "thread protection unavailable");
-			success = type == static_cast<ULONG>(ThreadType::Protected) ?
-				NidhoggThreadHandler->ListProtectedThreads(&list, KernelMode) :
-				NidhoggThreadHandler->ListHiddenThreads(&list, KernelMode);
-			count = list.Count;
-		} else {
-			IoctlProcessList list{};
-			list.Type = static_cast<ProcessType>(type);
-			if (type == static_cast<ULONG>(ProcessType::Protected) && !Features.ProcessProtection)
-				return JS_ThrowInternalError(ctx, "process protection unavailable");
-			success = type == static_cast<ULONG>(ProcessType::Protected) ?
-				NidhoggProcessHandler->ListProtectedProcesses(&list, KernelMode) :
-				NidhoggProcessHandler->ListHiddenProcesses(&list, KernelMode);
-			count = list.Count;
-		}
-		if (!success)
-			return JS_ThrowInternalError(ctx, "Nidhogg list failed");
-		if (count > MaxListItems)
-			return JS_ThrowRangeError(ctx, "Nidhogg list exceeds limit");
-		if (count) {
-			ids = AllocateMemory<ULONG*>(count * sizeof(ULONG));
-			if (!ids)
-				return JS_ThrowOutOfMemory(ctx);
-			if (threads) {
-				IoctlThreadList list{};
-				list.Type = static_cast<ThreadType>(type);
-				list.Count = count;
-				list.Threads = ids;
-				success = type == static_cast<ULONG>(ThreadType::Protected) ?
-					NidhoggThreadHandler->ListProtectedThreads(&list, KernelMode) :
-					NidhoggThreadHandler->ListHiddenThreads(&list, KernelMode);
-				if (list.Count != count) success = false;
-			} else {
-				IoctlProcessList list{};
-				list.Type = static_cast<ProcessType>(type);
-				list.Count = count;
-				list.Processes = ids;
-				success = type == static_cast<ULONG>(ProcessType::Protected) ?
-					NidhoggProcessHandler->ListProtectedProcesses(&list, KernelMode) :
-					NidhoggProcessHandler->ListHiddenProcesses(&list, KernelMode);
-				if (list.Count != count) success = false;
-			}
-			if (!success) {
-				ExFreePoolWithTag(ids, 'hdiN');
-				return JS_ThrowInternalError(ctx, "Nidhogg list changed during read");
-			}
-		}
-		JSValue result = JS_NewArray(ctx, static_cast<int>(count));
-		for (SIZE_T i = 0; i < count && !JS_IsException(result); ++i)
-			JS_SetPropertyUint32(ctx, result, static_cast<uint32_t>(i), JS_NewUint32(ctx, ids[i]));
-		if (ids)
-			ExFreePoolWithTag(ids, 'hdiN');
+		NofApiIdList list{ {sizeof(NofApiIdList), NIDHOGG_NOF_API_VERSION}, type };
+		NTSTATUS status = threads ? nidhogg$ListThreads(&list) : nidhogg$ListProcesses(&list);
+		if (status != STATUS_BUFFER_TOO_SMALL && !NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg list failed: 0x%08X", status);
+		MemoryAllocator<ULONG*> ids;
+		if (list.Required && !ids.Alloc(list.Required * sizeof(ULONG)))
+			return JS_ThrowOutOfMemory(ctx);
+		list.Items = ids.Get();
+		list.Capacity = list.Required;
+		status = threads ? nidhogg$ListThreads(&list) : nidhogg$ListProcesses(&list);
+		if (!NT_SUCCESS(status))
+			return JS_ThrowInternalError(ctx, "Nidhogg list changed during read: 0x%08X", status);
+		JSValue result = JS_NewArray(ctx, static_cast<int>(list.Required));
+		for (ULONG i = 0; i < list.Required && !JS_IsException(result); ++i)
+			JS_SetPropertyUint32(ctx, result, i, JS_NewUint32(ctx, ids.Get()[i]));
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result;
 	}
 }

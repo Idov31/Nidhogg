@@ -100,6 +100,15 @@
     <ClInclude Include="ScriptBindingsExtended.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="NofApi.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="NofApiAdvanced.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="NofApiResults.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Nidhogg.cpp">
@@ -148,6 +157,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="NofLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NofApi.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NofApiAdvanced.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="NofApiResults.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="ScriptEngine.cpp">

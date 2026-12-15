@@ -72,14 +72,32 @@ Since version v2.0, Nidhogg has a new capability named "Nidhogg Object File" (NO
 
 - Windows kernel (ntoskrnl) API
 - Syscalls
-- Nidhogg's API (coming in v2.1)
+- Nidhogg's native API through exact `nidhogg$PascalCase` imports
 
 This feature is **not** compatible with Virtualization Based Security (VBS) as it violates both HVCI and kCFG.
 
+The version 1 API is declared in [`NofApi.h`](Nidhogg/NofApi.h),
+[`NofApiResults.h`](Nidhogg/NofApiResults.h), and
+[`NofApiAdvanced.h`](Nidhogg/NofApiAdvanced.h). Define `NIDHOGG_NOF_PAYLOAD`
+when compiling a NOF payload so the imports use `__declspec(dllimport)`.
+Each request starts with `NofApiHeader { Size, Version }`; set `Size` to the
+request structure's size and `Version` to `NIDHOGG_NOF_API_VERSION`. Calls
+return `NTSTATUS` and run synchronously at `PASSIVE_LEVEL` during the existing
+`void go(void* parameter, SIZE_T parameterSize)` entry point. List calls and
+`DumpCredentials` use caller-owned buffers: call with zero capacity to obtain
+`Required` from `STATUS_BUFFER_TOO_SMALL`, allocate that many entries or bytes,
+then call again. A concurrent change can require a retry. The native API
+contains 32 operations and does not import `execNof`.
+
+[`samples/nof_api_sample.c`](samples/nof_api_sample.c) shows a two-pass
+`nidhogg$ListProcesses` call. Compile a payload as an x64 COFF object using the
+WDK with `/GS-` and specify `go` as its NOF entry name. The sample's undefined
+import symbol is `__imp_nidhogg$ListProcesses`.
+
 ## JavaScript execution
 
-The Release x64 driver builds `mquickjs` as a static library and exposes the
-`IOCTL_EXEC_SCRIPT` request on Windows 11 24H2 and later. In the client, enter
+The x64 driver builds `mquickjs` as a static library in Release and Debug and exposes the
+`IOCTL_EXEC_SCRIPT` request on supported Windows 10 and Windows 11 versions. In the client, enter
 `script`, then use `run <file.js>` or `eval <source>`. For example,
 `eval JSON.stringify(Nidhogg.listProcesses({type: 0}))` lists protected process
 IDs. The `Nidhogg` object provides typed methods for the driver's existing
@@ -101,10 +119,10 @@ Due to hard maintainability and the fact that it isn't a popular feature, it has
 ## Initial operations
 
 To run JavaScript when the driver starts, place a UTF-8 `initial.js` file in the
-repository root before building the Release x64 driver. The build embeds its
+repository root before building the x64 driver. The build embeds its
 contents in the driver; the file is not read from disk when the driver loads.
 An absent or empty file disables initial operations. The script runs once per
-normal or reflective load on Windows 11 24H2 or later, after driver features
+normal or reflective load on supported Windows 10 and Windows 11 versions, after driver features
 are initialized. Failures are logged and do not prevent the driver from loading.
 The same source size, memory, and execution limits as `IOCTL_EXEC_SCRIPT` apply.
 The build step uses Python's standard library and requires `python` on `PATH`.

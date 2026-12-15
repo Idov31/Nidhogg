@@ -152,6 +152,8 @@
     </DriverSign>
     <ClCompile>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <AdditionalIncludeDirectories>$(IntDir);..\mquickjs;..\mquickjs\windows\kernel;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NIDHOGG_SCRIPT_ENABLED;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <TreatWarningAsError>false</TreatWarningAsError>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -163,7 +165,7 @@
       <AdditionalOptions>/INTEGRITYCHECK %(AdditionalOptions)</AdditionalOptions>
       <AdditionalLibraryDirectories>
       </AdditionalLibraryDirectories>
-      <AdditionalDependencies>%(AdditionalDependencies);$(KernelBufferOverflowLib);$(DDK_LIB_PATH)ntoskrnl.lib;$(DDK_LIB_PATH)hal.lib;$(DDK_LIB_PATH)FltMgr.lib</AdditionalDependencies>
+      <AdditionalDependencies>%(AdditionalDependencies);$(KernelBufferOverflowLib);$(DDK_LIB_PATH)ntoskrnl.lib;$(DDK_LIB_PATH)hal.lib;$(DDK_LIB_PATH)FltMgr.lib;$(DDK_LIB_PATH)libcntpr.lib</AdditionalDependencies>
       <EntryPointSymbol>DriverEntry</EntryPointSymbol>
     </Link>
     <PreBuildEvent>
@@ -234,6 +236,9 @@
     <ClInclude Include="NidhoggCommon.h" />
     <ClInclude Include="Nidhogg.h" />
     <ClInclude Include="NofLoader.h" />
+    <ClInclude Include="NofApi.h" />
+    <ClInclude Include="NofApiAdvanced.h" />
+    <ClInclude Include="NofApiResults.h" />
     <ClInclude Include="pch.h" />
     <ClInclude Include="ProcessHelper.h" />
     <ClInclude Include="ProcessHandler.h" />
@@ -257,6 +262,9 @@
     <ClCompile Include="NetworkHandler.cpp" />
     <ClCompile Include="Nidhogg.cpp" />
     <ClCompile Include="NofLoader.cpp" />
+    <ClCompile Include="NofApi.cpp" Condition="'$(Platform)'=='x64'" />
+    <ClCompile Include="NofApiAdvanced.cpp" Condition="'$(Platform)'=='x64'" />
+    <ClCompile Include="NofApiResults.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -264,24 +272,27 @@
     <ClCompile Include="ProcessHelper.cpp" />
     <ClCompile Include="ProcessHandler.cpp" />
     <ClCompile Include="RegistryHandler.cpp" />
-    <ClCompile Include="ScriptEngine.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile Include="ScriptEngine.cpp" Condition="'$(Platform)'=='x64'">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="ScriptBindings.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile Include="ScriptBindings.cpp" Condition="'$(Platform)'=='x64'">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="ScriptBindingsExtended.cpp" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile Include="ScriptBindingsExtended.cpp" Condition="'$(Platform)'=='x64'">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="ThreadHandler.cpp" />
   </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+  <ItemGroup Condition="'$(Platform)'=='x64'">
     <ProjectReference Include="..\mquickjs\windows\kernel\mquickjs_kernel.vcxproj">
       <Project>{DF858B88-80B7-45FF-995A-B828712E42B8}</Project>
       <LinkLibraryDependencies>true</LinkLibraryDependencies>
+      <SetConfiguration>Configuration=Release</SetConfiguration>
+      <SetPlatform>Platform=x64</SetPlatform>
+      <AdditionalProperties>Configuration=Release;Platform=x64</AdditionalProperties>
     </ProjectReference>
   </ItemGroup>
-  <Target Name="GenerateInitialOperations" BeforeTargets="ClCompile" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+  <Target Name="GenerateInitialOperations" BeforeTargets="ClCompile" Condition="'$(Platform)'=='x64'">
     <Exec Command="python &quot;$(MSBuildProjectDirectory)\..\generate_initial_operations.py&quot; &quot;$(MSBuildProjectDirectory)\..\initial.js&quot; &quot;$(IntDir)InitialOperationsGenerated.h&quot;" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
