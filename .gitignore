@@ -12,7 +12,6 @@ images/logo_original.png
 !.github/ISSUE_TEMPLATE/**
 !.github/workflows/
 !.github/workflows/*.yml
-*.md
 !README.md
 !CONTRIBUTING.md
 
