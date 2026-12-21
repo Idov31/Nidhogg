@@ -14,3 +14,5 @@
 
 DRIVER_DISPATCH NidhoggCreateClose;
 DRIVER_DISPATCH NidhoggDeviceControl;
+NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID buffer, ULONG inputSize,
+	ULONG outputSize, ULONG capacity, KPROCESSOR_MODE outputMode, SIZE_T* information);

@@ -256,6 +256,7 @@
     <ClCompile Include="FileHelper.cpp" />
     <ClCompile Include="FileHandler.cpp" />
     <ClCompile Include="IrpHandlers.cpp" />
+    <ClCompile Include="PortMarshalling.cpp" />
     <ClCompile Include="Logger.cpp" />
     <ClCompile Include="MemoryHelper.cpp" />
     <ClCompile Include="MemoryHandler.cpp" />

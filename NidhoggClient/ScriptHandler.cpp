@@ -62,7 +62,7 @@ void ScriptHandler::HandleCommand(_In_ std::string command) {
 
 	std::vector<unsigned char> response(responseHeaderSize + SCRIPT_MAX_RESULT_SIZE);
 	DWORD returned = 0;
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_EXEC_SCRIPT,
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_EXEC_SCRIPT,
 		request.data(), static_cast<DWORD>(request.size()),
 		response.data(), static_cast<DWORD>(response.size()), &returned, nullptr)) {
 		std::cerr << "Failed to execute script: " << GetLastError() << std::endl;

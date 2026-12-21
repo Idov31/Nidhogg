@@ -198,7 +198,7 @@ bool NetworkHandler::Hide(_In_ USHORT portNumber, _In_ PortType portType, _In_ b
 	hiddenPort.Remote = remote;
 	hiddenPort.Type = portType;
 
-	return DeviceIoControl(*hNidhogg.get(), 
+	return NidhoggDeviceControl(*hNidhogg.get(),
 		IOCTL_HIDE_UNHIDE_PORT, 
 		&hiddenPort, 
 		sizeof(hiddenPort), 
@@ -225,7 +225,7 @@ std::vector<IoctlHiddenPortEntry> NetworkHandler::ListHiddenPorts(_In_ PortType 
 	std::vector<IoctlHiddenPortEntry> hiddenPorts;
 	rawHiddenPorts.Type = type;
 
-	if (!DeviceIoControl(*hNidhogg.get(), 
+	if (!NidhoggDeviceControl(*hNidhogg.get(),
 		IOCTL_LIST_HIDDEN_PORTS, 
 		&rawHiddenPorts, 
 		sizeof(rawHiddenPorts), 
@@ -243,7 +243,7 @@ std::vector<IoctlHiddenPortEntry> NetworkHandler::ListHiddenPorts(_In_ PortType 
 		catch (SafeMemoryException&) {
 			throw NetworkHandlerException("Failed to allocate memory for hidden ports list");
 		}
-		if (!DeviceIoControl(*hNidhogg.get(), 
+		if (!NidhoggDeviceControl(*hNidhogg.get(),
 			IOCTL_LIST_HIDDEN_PORTS, 
 			&rawHiddenPorts, 
 			sizeof(rawHiddenPorts),
@@ -276,7 +276,7 @@ std::vector<IoctlHiddenPortEntry> NetworkHandler::ListHiddenPorts(_In_ PortType 
 */
 bool NetworkHandler::ClearHiddenPorts(_In_ PortType type) {
 	DWORD returned;
-	return DeviceIoControl(*hNidhogg.get(), 
+	return NidhoggDeviceControl(*hNidhogg.get(),
 		IOCTL_CLEAR_HIDDEN_PORTS,
 		&type, 
 		sizeof(type), 

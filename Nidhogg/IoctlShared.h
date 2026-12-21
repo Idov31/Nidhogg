@@ -10,6 +10,48 @@ constexpr unsigned char FILE_ANY_ACCESS_COPY = 0;
 constexpr unsigned char FILE_WRITE_ACCESS_COPY = 2;
 constexpr SIZE_T MAX_PATH_COPY = 260;
 
+constexpr wchar_t NIDHOGG_PORT_NAME[] = L"\\NidhoggPort";
+constexpr ULONG NIDHOGG_PORT_VERSION = 1;
+constexpr ULONG NIDHOGG_PORT_MAX_MESSAGE_SIZE = 1024 * 1024;
+constexpr ULONG NIDHOGG_PORT_MAX_TRANSFER_SIZE = 16 * 1024 * 1024;
+constexpr ULONG NIDHOGG_PORT_TRANSFER_CODE = 0xFFFFFFFF;
+
+enum class NidhoggPortTransferOperation : ULONG {
+	Begin = 1,
+	Write = 2,
+	Execute = 3,
+	Read = 4,
+	Abort = 5
+};
+
+struct NidhoggPortTransfer {
+	NidhoggPortTransferOperation Operation;
+	ULONG TransferId;
+	ULONG CommandCode;
+	ULONG InputLength;
+	ULONG OutputLength;
+	ULONG TotalPayloadLength;
+	ULONG TotalOutputCapacity;
+	ULONG Offset;
+	ULONG DataLength;
+	UCHAR Data[ANYSIZE_ARRAY];
+};
+
+struct NidhoggPortRequest {
+	ULONG Version;
+	ULONG IoctlCode;
+	ULONG InputLength;
+	ULONG OutputLength;
+	UCHAR Payload[ANYSIZE_ARRAY];
+};
+
+struct NidhoggPortResponse {
+	ULONG Version;
+	LONG Status;
+	ULONG OutputLength;
+	UCHAR Payload[ANYSIZE_ARRAY];
+};
+
 // ** IOCTLS **********************************************************************************************
 constexpr unsigned long IOCTL_PROTECT_UNPROTECT_PROCESS = static_cast<unsigned long>(CTL_CODE_COPY(0x8000, 0x800, METHOD_BUFFERED_COPY, FILE_ANY_ACCESS_COPY));
 constexpr unsigned long IOCTL_CLEAR_PROCESSES = static_cast<unsigned long>(CTL_CODE_COPY(0x8000, 0x801, METHOD_BUFFERED_COPY, FILE_ANY_ACCESS_COPY));

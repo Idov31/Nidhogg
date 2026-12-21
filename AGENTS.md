@@ -2,7 +2,7 @@
 
 ## Project Context
 
-Nidhogg is a Visual Studio/WDK Windows kernel project. The repository contains a WDM kernel driver and a C++ console client used to communicate with it through IOCTLs. Treat all driver work as security-sensitive kernel-mode work and keep changes narrow, explicit, and easy to review.
+Nidhogg is a Visual Studio/WDK Windows kernel project. The repository contains a WDM kernel driver and a C++ console client used to communicate through a filter port, with IOCTL fallback and internal IOCTL usage. Treat all driver work as security-sensitive kernel-mode work and keep changes narrow, explicit, and easy to review.
 
 ## Repository Layout
 
@@ -19,12 +19,18 @@ Nidhogg is a Visual Studio/WDK Windows kernel project. The repository contains a
 ## Coding Guidelines
 
 - Preserve the existing C++23, precompiled-header, Visual Studio project style.
-- Follow existing project conventions before introducing new abstractions. Prefer existing helpers such as `MemoryAllocator`, `AutoLock`, `PushLock`, `IrqlGuard`, `FindPattern`, and the existing handler classes.
+- Reuse existing functions, helpers, and shared code before introducing new implementations or abstractions. Prefer `MemoryAllocator`, `AutoLock`, `PushLock`, `IrqlGuard`, `FindPattern`, `WriteProcessMemory`, and the existing handler classes when their contracts fit.
+- Implement tasks efficiently using the current codebase conventions and best practices. Keep the design simple; add complexity only when correctness or the requested behavior requires it.
+- Do not add large amounts of code unless necessary. Explain why any substantial addition is required and why existing code cannot serve the task.
+- Add function documentation to every new or modified function, matching the existing Description, Parameters, and Returns comment format, including templates and private helpers.
+- Use `.hpp` for headers containing function implementations and `.h` for declaration-only headers. Apply this convention to new headers and headers whose implementation placement changes.
+- Do not use anonymous namespaces. Use file-local `static` declarations where appropriate.
 - Do not introduce namespaces inside `Nidhogg.cpp`. Put declarations in `Nidhogg.h` and append their implementations at the end of `Nidhogg.cpp` when adding driver lifecycle or initial-operation functions.
-- Do not use `RtlCopyMemory` in new or modified code. Use the appropriate bounded copy helper in `MemoryHelper.cpp`, such as `CopyKernelBuffer` for kernel buffers, check its `NTSTATUS`, and keep source provenance, destination capacity, and IRQL requirements explicit.
+- Do not use `RtlCopyMemory` in new or modified code. Reuse the appropriate existing memory helper in `MemoryHelper.cpp`, including `WriteProcessMemory` without protection changes for current-process communication buffers and `CopyKernelBuffer` for bounded kernel copies. Validate destination capacity before copying, check `NTSTATUS`, and keep source provenance and IRQL requirements explicit. Do not change page protections for communication buffers.
 - Keep IOCTL ABI changes synchronized across driver and client. If `IoctlShared.h` changes, inspect all matching `DeviceIoControl` callers and `IrpHandlers.cpp` cases.
 - Keep the NOF C ABI versioned and typed. Resolve only exact PascalCase `nidhogg$` imports from the native allowlist; do not expose `execNof` as a NOF import. Lists and binary results use caller-owned buffers and report required count or size with `STATUS_BUFFER_TOO_SMALL`.
 - Keep JavaScript value conversion and execution deadlines in the JavaScript adapter. Route shared Nidhogg operations through the same native layer used by NOF, preserving feature checks and the restriction on optional shellcode parameters.
+- Use `ProbeAddress` for user-buffer probing and check its `NTSTATUS`. Do not call `ProbeForRead` or `ProbeForWrite` directly outside the `ProbeAddress` implementation; request write access when validating a destination. Probing does not replace guarded access or bounded copies.
 - Treat user-mode input as hostile. Validate buffer sizes, enum ranges, integer ranges, pointer provenance, string lengths and termination, access rights, IRQL requirements, and cleanup paths before using input.
 - Respect kernel IRQL and lifetime contracts. Do not call pageable, blocking, allocating, or user-access APIs from unsafe contexts.
 - Prefer deterministic cleanup and fail-closed behavior. Partial failures should leave driver state unchanged or safely disabled.

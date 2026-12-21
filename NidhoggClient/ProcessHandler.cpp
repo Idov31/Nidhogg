@@ -339,7 +339,7 @@ bool ProcessHandler::Protect(_In_ DWORD pid, _In_ bool protect) {
 	DWORD returned;
 	IoctlProcessEntry protectedProcess = { pid, protect };
 
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_PROTECT_UNPROTECT_PROCESS, &protectedProcess, sizeof(protectedProcess),
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_PROTECT_UNPROTECT_PROCESS, &protectedProcess, sizeof(protectedProcess),
 		nullptr, 0, &returned, nullptr);
 }
 
@@ -358,7 +358,7 @@ bool ProcessHandler::Hide(_In_ DWORD pid, _In_ bool hide) {
 	DWORD returned;
 	IoctlProcessEntry hiddenProcess = { pid, hide };
 
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_HIDE_UNHIDE_PROCESS, &hiddenProcess, sizeof(hiddenProcess), nullptr, 0,
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_HIDE_UNHIDE_PROCESS, &hiddenProcess, sizeof(hiddenProcess), nullptr, 0,
 		&returned, nullptr);
 }
 
@@ -374,7 +374,7 @@ bool ProcessHandler::Hide(_In_ DWORD pid, _In_ bool hide) {
 */
 bool ProcessHandler::Elevate(_In_ DWORD pid) {
 	DWORD returned;
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_ELEVATE_PROCESS, &pid, sizeof(pid), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_ELEVATE_PROCESS, &pid, sizeof(pid), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -397,7 +397,7 @@ bool ProcessHandler::SetProtection(_In_ DWORD pid, _In_ UCHAR signerType, _In_ U
 	processSignature.SignerType = signerType;
 	processSignature.SignatureSigner = signatureSigner;
 
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_SET_PROCESS_SIGNATURE_LEVEL, &processSignature, sizeof(processSignature),
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_SET_PROCESS_SIGNATURE_LEVEL, &processSignature, sizeof(processSignature),
 		nullptr, 0, &returned, nullptr);
 }
 
@@ -413,7 +413,7 @@ bool ProcessHandler::SetProtection(_In_ DWORD pid, _In_ UCHAR signerType, _In_ U
 */
 bool ProcessHandler::ClearProcesses(_In_ ProcessType type) {
 	DWORD returned;
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_CLEAR_PROCESSES, &type, sizeof(type), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_CLEAR_PROCESSES, &type, sizeof(type), nullptr, 0, &returned, nullptr);
 }
 
 
@@ -433,7 +433,7 @@ std::vector<DWORD> ProcessHandler::ListProcesses(_In_ ProcessType type) {
 	IoctlProcessList result{};
 	result.Type = type;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_PROCESSES, &result, sizeof(result), &result, sizeof(result), 
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_PROCESSES, &result, sizeof(result), &result, sizeof(result),
 		&returned, nullptr)) {
 		throw ProcessHandlerException("Failed to get process list count");
 	}
@@ -446,7 +446,7 @@ std::vector<DWORD> ProcessHandler::ListProcesses(_In_ ProcessType type) {
 			throw ProcessHandlerException("Failed to allocate memory for process list");
 		}
 
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_PROCESSES, &result, sizeof(result), &result, sizeof(result), 
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_PROCESSES, &result, sizeof(result), &result, sizeof(result),
 			&returned, nullptr)) {
 			SafeFree(result.Processes);
 			throw ProcessHandlerException("Failed to get process list");

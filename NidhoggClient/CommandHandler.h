@@ -3,6 +3,7 @@
 #include "WindowsTypes.h"
 #include "..\Nidhogg\IoctlShared.h"
 #include "Helper.h"
+#include "ClientTransport.h"
 
 struct Test {
 	bool Safe;

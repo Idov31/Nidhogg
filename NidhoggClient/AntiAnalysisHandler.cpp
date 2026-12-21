@@ -280,7 +280,7 @@ void AntiAnalysisHandler::HandleCommand(_In_ std::string command) {
 */
 bool AntiAnalysisHandler::EnableDisableEtwTi(_In_ bool enable) {
 	DWORD returned = 0;
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_ENABLE_DISABLE_ETWTI, &enable, sizeof(enable), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_ENABLE_DISABLE_ETWTI, &enable, sizeof(enable), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -302,7 +302,7 @@ bool AntiAnalysisHandler::RemoveCallback(_In_ ULONG64 callbackAddress, _In_ Call
 	callback.CallbackAddress = callbackAddress;
 	callback.Type = callbackType;
 	callback.Remove = remove;
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_REMOVE_RESTORE_CALLBACK, &callback, sizeof(callback), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_REMOVE_RESTORE_CALLBACK, &callback, sizeof(callback), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -324,7 +324,7 @@ std::vector<IoctlDisabledCallbackEntry> AntiAnalysisHandler::ListDisabledCallbac
 	SIZE_T requiredCount = 0;
 	DWORD returned = 0;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_DISABLED_CALLBACKS, nullptr, 0,
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_DISABLED_CALLBACKS, nullptr, 0,
 		&requiredCount, static_cast<DWORD>(headerSize), &returned, nullptr) || returned != headerSize)
 		throw AntiAnalysisHandlerException("Failed to list disabled callbacks");
 
@@ -338,7 +338,7 @@ std::vector<IoctlDisabledCallbackEntry> AntiAnalysisHandler::ListDisabledCallbac
 		std::vector<unsigned long long> buffer(bufferSize / sizeof(unsigned long long));
 		auto response = reinterpret_cast<IoctlDisabledCallbackList*>(buffer.data());
 		returned = 0;
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_DISABLED_CALLBACKS, nullptr, 0,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_DISABLED_CALLBACKS, nullptr, 0,
 			response, static_cast<DWORD>(bufferSize), &returned, nullptr) || returned < headerSize)
 			throw AntiAnalysisHandlerException("Failed to list disabled callbacks");
 
@@ -372,7 +372,7 @@ IoctlCallbackList<CmCallback> AntiAnalysisHandler::ListRegistryCallbacks() {
 	callbacks.Count = 0;
 	DWORD returned = 0;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_REGCALLBACKS, &callbacks, sizeof(callbacks), &callbacks, 
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_REGCALLBACKS, &callbacks, sizeof(callbacks), &callbacks,
 		sizeof(callbacks), &returned, nullptr)) {
 		throw AntiAnalysisHandlerException("Failed to list registry callbacks");
 	}
@@ -384,7 +384,7 @@ IoctlCallbackList<CmCallback> AntiAnalysisHandler::ListRegistryCallbacks() {
 		catch (const SafeMemoryException& e) {
 			throw AntiAnalysisHandlerException(e.what());
 		}
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_REGCALLBACKS, &callbacks, sizeof(callbacks), &callbacks,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_REGCALLBACKS, &callbacks, sizeof(callbacks), &callbacks,
 			sizeof(callbacks), &returned, nullptr)) {
 			SafeFree(callbacks.Callbacks);
 			throw AntiAnalysisHandlerException("Failed to list registry callbacks");
@@ -409,7 +409,7 @@ IoctlCallbackList<ObCallback> AntiAnalysisHandler::ListObCallbacks(_In_ Callback
 	callbacks.Type = callbackType;
 	callbacks.Count = 0;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_OBCALLBACKS, &callbacks, sizeof(callbacks), &callbacks, 
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_OBCALLBACKS, &callbacks, sizeof(callbacks), &callbacks,
 		sizeof(callbacks), &returned, nullptr))
 		throw AntiAnalysisHandlerException("Failed to list object callbacks");
 
@@ -420,7 +420,7 @@ IoctlCallbackList<ObCallback> AntiAnalysisHandler::ListObCallbacks(_In_ Callback
 		catch (const SafeMemoryException& e) {
 			throw AntiAnalysisHandlerException(e.what());
 		}
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_OBCALLBACKS, &callbacks, sizeof(callbacks), &callbacks, 
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_OBCALLBACKS, &callbacks, sizeof(callbacks), &callbacks,
 			sizeof(callbacks), &returned, nullptr)) {
 			SafeFree(callbacks.Callbacks);
 			throw AntiAnalysisHandlerException("Failed to list object callbacks");
@@ -444,7 +444,7 @@ IoctlCallbackList<PsRoutine> AntiAnalysisHandler::ListPsRoutines(_In_ CallbackTy
 	routines.Type = callbackType;
 	DWORD returned = 0;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_PSROUTINES, &routines, sizeof(routines), &routines, 
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_PSROUTINES, &routines, sizeof(routines), &routines,
 		sizeof(routines), &returned, nullptr)) {
 		throw AntiAnalysisHandlerException("Failed to list ps routines");
 	}
@@ -456,7 +456,7 @@ IoctlCallbackList<PsRoutine> AntiAnalysisHandler::ListPsRoutines(_In_ CallbackTy
 		catch (const SafeMemoryException& e) {
 			throw AntiAnalysisHandlerException(e.what());
 		}
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_PSROUTINES, &routines, sizeof(routines), &routines,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_PSROUTINES, &routines, sizeof(routines), &routines,
 			sizeof(routines), &returned, nullptr)) {
 			SafeFree(routines.Callbacks);
 			throw AntiAnalysisHandlerException("Failed to list ps routines");

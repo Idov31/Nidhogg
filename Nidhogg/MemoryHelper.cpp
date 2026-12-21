@@ -1,6 +1,19 @@
 #include "pch.h"
 #include "MemoryHelper.h"
 
+/*
+* Description:
+* CopyKernelBuffer copies kernel data within the current process without changing page protections.
+*
+* Parameters:
+* @destination [PVOID] -- Kernel destination buffer.
+* @destinationSize [SIZE_T] -- Destination capacity in bytes.
+* @source [const void*] -- Kernel source buffer.
+* @sourceSize [SIZE_T] -- Number of bytes to copy, bounded by destinationSize.
+*
+* Returns:
+* @status [NTSTATUS] -- Copy status; short copies report STATUS_PARTIAL_COPY.
+*/
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS CopyKernelBuffer(_Out_writes_bytes_(destinationSize) PVOID destination,
 	_In_ SIZE_T destinationSize, _In_reads_bytes_(sourceSize) const void* source,
@@ -14,11 +27,8 @@ NTSTATUS CopyKernelBuffer(_Out_writes_bytes_(destinationSize) PVOID destination,
 		!IsValidKmMemory(reinterpret_cast<ULONG64>(destination)))
 		return STATUS_INVALID_ADDRESS;
 
-	SIZE_T copied = 0;
-	PEPROCESS process = PsGetCurrentProcess();
-	NTSTATUS status = MmCopyVirtualMemory(process, const_cast<void*>(source), process,
-		destination, sourceSize, KernelMode, &copied);
-	return NT_SUCCESS(status) && copied != sourceSize ? STATUS_PARTIAL_COPY : status;
+	return WriteProcessMemory(const_cast<void*>(source), PsGetCurrentProcess(), destination,
+		sourceSize, KernelMode, false, false);
 }
 
 /*
@@ -183,19 +193,24 @@ NTSTATUS CopyUnicodeString(_In_ const PEPROCESS& sourceProcess, _In_ PUNICODE_ST
 * @address	   [PVOID]	  -- Address to probe.
 * @len		   [SIZE_T]   -- Structure size.
 * @alignment   [ULONG]    -- Address' required alignment.
+* @writeAccess [bool]     -- Probe writable memory when true; otherwise probe readable memory.
 *
 * Returns:
 * @status	   [NTSTATUS] -- NTSUCCESS if succeeded else failure code.
 */
 _IRQL_requires_max_(APC_LEVEL)
-NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG alignment) {
+NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG alignment,
+	_In_ bool writeAccess) {
 	NTSTATUS status = STATUS_SUCCESS;
 
 	if (!IsValidUmMemory(reinterpret_cast<ULONGLONG>(address)))
 		return STATUS_INVALID_ADDRESS;
 
 	__try {
-		ProbeForRead(address, len, alignment);
+		if (writeAccess)
+			ProbeForWrite(address, len, alignment);
+		else
+			ProbeForRead(address, len, alignment);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		status = GetExceptionCode();
@@ -215,13 +230,42 @@ NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG ali
 * @dataSize			 [_In_ SIZE_T]			 -- Size of data to write.
 * @mode			     [_In_ MODE]			 -- Mode of the request (UserMode or KernelMode allowed).
 * @alignAddr		 [_In_ bool]			 -- Whether to align the address or not.
+* @changeProtection [_In_ bool] -- Change target protection; false copies only within the current process without changing permissions.
+* Without protection changes, mode describes the source; user destinations are probed for writing.
+* Callers must validate destination capacity before copying.
 *
 * Returns:
 * @status			 [NTSTATUS]				 -- Whether successfuly written or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS WriteProcessMemory(_In_ PVOID sourceDataAddress, _In_ const PEPROCESS& targetProcess, _Inout_ PVOID targetAddress,
-	_In_ SIZE_T dataSize, _In_ MODE mode, _In_ bool alignAddr) {
+	_In_ SIZE_T dataSize, _In_ MODE mode, _In_ bool alignAddr, _In_ bool changeProtection) {
+	if (!changeProtection) {
+		if (KeGetCurrentIrql() > APC_LEVEL || targetProcess != PsGetCurrentProcess() ||
+			(mode != UserMode && mode != KernelMode))
+			return STATUS_INVALID_PARAMETER;
+		if (!dataSize)
+			return STATUS_SUCCESS;
+		if (!sourceDataAddress || !targetAddress ||
+			(mode == KernelMode && !IsValidKmMemory(reinterpret_cast<ULONG64>(sourceDataAddress))))
+			return STATUS_INVALID_ADDRESS;
+		NTSTATUS status = STATUS_SUCCESS;
+		if (mode == UserMode)
+			status = ProbeAddress(sourceDataAddress, dataSize, 1);
+		if (NT_SUCCESS(status) && !IsValidKmMemory(reinterpret_cast<ULONG64>(targetAddress)))
+			status = ProbeAddress(targetAddress, dataSize, 1, true);
+		if (!NT_SUCCESS(status))
+			return status;
+		__try {
+			SIZE_T copied = 0;
+			status = MmCopyVirtualMemory(targetProcess, sourceDataAddress, targetProcess,
+				targetAddress, dataSize, KernelMode, &copied);
+			return NT_SUCCESS(status) && copied != dataSize ? STATUS_PARTIAL_COPY : status;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return GetExceptionCode();
+		}
+	}
 	HANDLE hTargetProcess;
 	ULONG oldProtection;
 	SIZE_T patchLen;

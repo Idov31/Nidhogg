@@ -137,6 +137,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="AntiAnalysisHandler.cpp" />
+    <ClCompile Include="ClientTransport.cpp" />
     <ClCompile Include="FileHandler.cpp" />
     <ClCompile Include="Helper.cpp" />
     <ClCompile Include="MemoryHandler.cpp" />
@@ -155,6 +156,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="AntiAnalysisHandler.h" />
+    <ClInclude Include="ClientTransport.h" />
     <ClInclude Include="CommandHandler.h" />
     <ClInclude Include="Convertor.hpp" />
     <ClInclude Include="FileHandler.h" />
