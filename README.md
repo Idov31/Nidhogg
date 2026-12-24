@@ -103,6 +103,8 @@ The x64 driver builds `mquickjs` as a static library in Release and Debug and ex
 IDs. The `Nidhogg` object provides typed methods for the driver's existing
 operations; methods that list items return arrays or objects, while commands
 return `true` or throw a JavaScript exception.
+See [`samples/nidhogg_api_sample.js`](samples/nidhogg_api_sample.js) for a
+read-only script that lists hidden process IDs.
 
 Scripts are limited to 64 KiB of source, a 256 KiB interpreter arena, a 4 KiB
 text response, and a two-second cooperative execution deadline. Only one script
