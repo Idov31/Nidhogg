@@ -53,6 +53,8 @@ If you want to know more, check out the [wiki](https://github.com/Idov31/Nidhogg
 - Credential Dumping
 - Port hiding and unhiding
 - Nidhogg Object File (NOF) for kernel-mode COFF execution
+- Kernel JavaScript execution
+- Initial operations support
 
 ## Reflective loading
 
@@ -94,7 +96,7 @@ contains 32 operations and does not import `execNof`.
 WDK with `/GS-` and specify `go` as its NOF entry name. The sample's undefined
 import symbol is `__imp_nidhogg$ListProcesses`.
 
-## JavaScript execution
+## Kernel JavaScript execution
 
 The x64 driver builds `mquickjs` as a static library in Release and Debug and exposes the
 `IOCTL_EXEC_SCRIPT` request on supported Windows 10 and Windows 11 versions. In the client, enter
@@ -111,12 +113,6 @@ text response, and a two-second cooperative execution deadline. Only one script
 runs at a time. Use `JSON.stringify(...)` to display structured results. Kernel
 operations invoked from JavaScript require the same care as their corresponding
 client commands.
-
-## Script Execution (DEPRECATED IN V2.0)
-
-Since version v1.0, Nidhogg can execute [NidhoggScripts](https://github.com/Idov31/NidhoggScript) - a tool that allows one to execute a couple of commands one after another, thus, creating playbooks for Nidhogg. To see how to write one check out the [wiki](https://github.com/Idov31/NidhoggScript/wiki).
-
-Due to hard maintainability and the fact that it isn't a popular feature, it has been deprecated in version v2.0 and will be removed in the next major release. It will be replaced with another capability named "Nidhogg Object File" (NOF) for kernel-mode COFF execution, which will have access to Nidhogg's API.
 
 ## Initial operations
 
