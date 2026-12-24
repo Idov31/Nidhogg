@@ -37,6 +37,7 @@ Nidhogg is a Visual Studio/WDK Windows kernel project. The repository contains a
 - When touching Windows-version-sensitive code, update offsets/signatures for every supported build from Windows 10 1507 through Windows 11 25H2, or clearly gate unsupported builds.
 - Do not add broad arbitrary read/write, code-execution, stealth, or bypass surfaces unless the user explicitly requests that exact behavior and the change is scoped to the existing project model.
 - Keep comments useful and sparse. Match the surrounding style when editing existing code.
+- Do not add function documentation to `main` or `DriverEntry` functions.
 
 ## Build And Verification
 
