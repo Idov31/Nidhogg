@@ -170,8 +170,6 @@ NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 				NULL,
 				reinterpret_cast<PVOID*>(&driverObject));
 
-			if (!NT_SUCCESS(status))
-				return status;
 		}
 
 		if (NT_SUCCESS(status)) {
@@ -190,6 +188,8 @@ NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 				}
 			}
 		}
+		if (Features.DriverReflectivelyLoaded && driverObject)
+			ObDereferenceObject(driverObject);
 
 		if (!NT_SUCCESS(status)) {
 			NidhoggLogger.Warning(DRIVER_PREFIX "Filter Manager startup failed (0x%08X); using NTFS hook fallback.\n", status);

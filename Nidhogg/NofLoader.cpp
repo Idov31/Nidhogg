@@ -287,7 +287,6 @@ NTSTATUS NofLoader::ProcessSections() {
 	UINT16 functionIndex = 0;
 	UINT64 offsetLong = 0;
 	UINT32 offset = 0;
-	UINT32 relativeOffset = 0;
 	errno_t err = 0;
 	PCOFF_SYMBOL relocSymbol = nullptr;
 	PCHAR targetAddress = nullptr;
@@ -509,17 +508,16 @@ NTSTATUS NofLoader::ProcessSections() {
 							break;
 						}
 						
-						relativeOffset = static_cast<UINT32>(
-							targetAddress - 
-							(coff.SecMap[sectionIndex].Ptr + coff.Reloc->VirtualAddress + 4));
-
-						if (relativeOffset > MAX_OFFSET) {
+						LONGLONG displacement = reinterpret_cast<LONGLONG>(targetAddress) -
+							reinterpret_cast<LONGLONG>(coff.SecMap[sectionIndex].Ptr +
+								coff.Reloc->VirtualAddress + sizeof(UINT32)) -
+							(coff.Reloc->Type - IMAGE_REL_AMD64_REL32) + static_cast<LONG>(offset);
+						if (displacement < -2147483648LL || displacement > 2147483647LL) {
 							status = STATUS_ABANDONED;
 							break;
 						}
 
-						offset += relativeOffset;
-						offset += coff.Reloc->Type - IMAGE_REL_AMD64_REL32;
+						offset = static_cast<UINT32>(static_cast<LONG>(displacement));
 
 						err = memcpy_s(coff.SecMap[sectionIndex].Ptr + coff.Reloc->VirtualAddress,
 							sizeof(UINT32), 

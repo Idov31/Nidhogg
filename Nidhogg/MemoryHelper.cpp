@@ -269,7 +269,7 @@ NTSTATUS WriteProcessMemory(_In_ PVOID sourceDataAddress, _In_ const PEPROCESS& 
 	HANDLE hTargetProcess;
 	ULONG oldProtection;
 	SIZE_T patchLen;
-	SIZE_T bytesWritten;
+	SIZE_T bytesWritten = 0;
 	NTSTATUS status = STATUS_SUCCESS;
 	ULONG alignment = static_cast<ULONG>(alignAddr ? dataSize : 1);
 
@@ -313,9 +313,13 @@ NTSTATUS WriteProcessMemory(_In_ PVOID sourceDataAddress, _In_ const PEPROCESS& 
 
 	// Restoring permissions and cleaning up.
 	patchLen = dataSize;
-	status = ZwProtectVirtualMemory(hTargetProcess, &addressToProtect, &patchLen, oldProtection, &oldProtection);
+	NTSTATUS restoreStatus = ZwProtectVirtualMemory(hTargetProcess, &addressToProtect, &patchLen, oldProtection, &oldProtection);
 	ZwClose(hTargetProcess);
-	return status;
+	if (!NT_SUCCESS(status))
+		return status;
+	if (bytesWritten != dataSize)
+		return STATUS_PARTIAL_COPY;
+	return restoreStatus;
 }
 
 /*

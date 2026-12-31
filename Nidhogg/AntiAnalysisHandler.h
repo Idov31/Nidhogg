@@ -212,7 +212,7 @@ private:
 		DisabledKernelCallback* FindCallback(_In_ DisabledKernelCallback& callback) const;
 
 	_IRQL_requires_max_(APC_LEVEL)
-		NTSTATUS ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCallbackList<PsRoutine>* callbacks = nullptr,
+		NTSTATUS ListAndReplacePsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks,
 			_In_opt_ ULONG64 replacerFunction = 0,
 			_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
