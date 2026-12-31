@@ -23,6 +23,12 @@ bool ScriptDeadlineExceeded() {
 }
 
 _IRQL_requires_(PASSIVE_LEVEL)
+/*
+ * Description: Executes a script and formats its result within the script deadline.
+ * Parameters: deviceObject - device used by script bindings; source and sourceLength - script input;
+ *             response and outputSize - destination buffer; bytesWritten - returned response size.
+ * Returns: NTSTATUS describing execution and response formatting.
+ */
 NTSTATUS ExecuteScript(_In_ PDEVICE_OBJECT deviceObject, _In_reads_bytes_(sourceLength) const CHAR* source,
 	_In_ ULONG sourceLength, _Out_writes_bytes_(outputSize) IoctlScriptResponse* response,
 	_In_ ULONG outputSize, _Out_ ULONG* bytesWritten) {
@@ -56,25 +62,31 @@ NTSTATUS ExecuteScript(_In_ PDEVICE_OBJECT deviceObject, _In_reads_bytes_(source
 		ScriptDeadline = KeQueryInterruptTime() + SCRIPT_TIMEOUT_TICKS;
 		JS_SetInterruptHandler(context, ScriptInterrupt);
 		JSValue value = JS_Eval(context, source, sourceLength, "nidhogg.js", JS_EVAL_RETVAL);
-		JS_SetInterruptHandler(context, nullptr);
 
 		ULONG outcome = SCRIPT_OUTCOME_VALUE;
-		if (ScriptDeadlineExceeded()) {
-			value = JS_NewString(context, "Script execution timed out");
-			outcome = SCRIPT_OUTCOME_EXCEPTION;
-		}
-		else if (JS_IsException(value)) {
-			value = JS_GetException(context);
-			outcome = SCRIPT_OUTCOME_EXCEPTION;
-		}
-		value = JS_ToString(context, value);
-		if (JS_IsException(value)) {
-			value = JS_NewString(context, "Unable to format script result");
-			outcome = SCRIPT_OUTCOME_EXCEPTION;
-		}
 		JSCStringBuf stringBuffer{};
 		size_t textLength = 0;
-		const CHAR* text = JS_ToCStringLen(context, &textLength, value, &stringBuffer);
+		const CHAR* text = nullptr;
+		if (!ScriptDeadlineExceeded()) {
+			if (JS_IsException(value)) {
+				value = JS_GetException(context);
+				outcome = SCRIPT_OUTCOME_EXCEPTION;
+			}
+			value = JS_ToString(context, value);
+			if (JS_IsException(value)) {
+				text = "Unable to format script result";
+				textLength = sizeof("Unable to format script result") - 1;
+				outcome = SCRIPT_OUTCOME_EXCEPTION;
+			}
+			else
+				text = JS_ToCStringLen(context, &textLength, value, &stringBuffer);
+		}
+		if (ScriptDeadlineExceeded()) {
+			text = "Script execution timed out";
+			textLength = sizeof("Script execution timed out") - 1;
+			outcome = SCRIPT_OUTCOME_EXCEPTION;
+		}
+		JS_SetInterruptHandler(context, nullptr);
 		if (!text) {
 			status = STATUS_UNSUCCESSFUL;
 			break;

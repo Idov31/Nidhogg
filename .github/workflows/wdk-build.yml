@@ -22,6 +22,16 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Install Windows SDK 10.0.28000
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'winsdksetup-28000.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2342535' -OutFile $installer
+          & $installer /features OptionId.DesktopCPPx64 /quiet /norestart
+          if ($LASTEXITCODE -notin @(0, 3010)) { exit $LASTEXITCODE }
+          $sdkInclude = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include\10.0.28000.0'
+          if (-not (Test-Path $sdkInclude)) { throw 'Windows SDK 10.0.28000.0 was not installed' }
+
       - name: Install Windows Driver Kit
         shell: pwsh
         run: choco install windowsdriverkit10 --yes --no-progress

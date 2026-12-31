@@ -416,6 +416,12 @@ namespace {
 	}
 }
 
+/*
+ * Description: Validates and dispatches a JavaScript Nidhogg method while rooting its argument.
+ * Parameters: ctx - JavaScript context; opaque - device object; method - requested method;
+ *             argc and argv - JavaScript arguments.
+ * Returns: The method result or a JavaScript exception.
+ */
 JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMethod method,
 	int argc, JSValue* argv) {
 	const bool noArgument = method == MQUICKJS_NIDHOGG_DUMP_CREDENTIALS ||
@@ -424,7 +430,7 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 	if (!opaque || argc != (noArgument ? 0 : 1) || (argc && JS_IsException(argv[0])))
 		return InvalidArgs(ctx);
 	PDEVICE_OBJECT device = static_cast<PDEVICE_OBJECT>(opaque);
-	JSValue argument = argc ? argv[0] : JS_UNDEFINED;
+	RootedValue argument(ctx, argc ? argv[0] : JS_UNDEFINED);
 	ULONG type = 0;
 	bool enabled = false;
 	IoctlProcessEntry process{};
@@ -432,18 +438,18 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 	switch (method) {
 	case MQUICKJS_NIDHOGG_PROTECT_UNPROTECT_PROCESS:
 	case MQUICKJS_NIDHOGG_HIDE_UNHIDE_PROCESS:
-		if (!GetUint32(ctx, argument, "pid", process.Pid) || process.Pid == 0 ||
-			!GetBool(ctx, argument, "enabled", process.Protect))
+		if (!GetUint32(ctx, argument.Get(), "pid", process.Pid) || process.Pid == 0 ||
+			!GetBool(ctx, argument.Get(), "enabled", process.Protect))
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, method == MQUICKJS_NIDHOGG_PROTECT_UNPROTECT_PROCESS ?
 			IOCTL_PROTECT_UNPROTECT_PROCESS : IOCTL_HIDE_UNHIDE_PROCESS, &process, sizeof(process));
 	case MQUICKJS_NIDHOGG_ELEVATE_PROCESS:
-		if (!GetUint32(ctx, argument, "pid", process.Pid) || process.Pid == 0)
+		if (!GetUint32(ctx, argument.Get(), "pid", process.Pid) || process.Pid == 0)
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, IOCTL_ELEVATE_PROCESS, &process.Pid, sizeof(process.Pid));
 	case MQUICKJS_NIDHOGG_CLEAR_PROCESSES:
 	case MQUICKJS_NIDHOGG_LIST_PROCESSES:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(ProcessType::All))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(ProcessType::All))
 			return InvalidArgs(ctx);
 		if (method == MQUICKJS_NIDHOGG_LIST_PROCESSES) {
 			if (type == static_cast<ULONG>(ProcessType::All)) return InvalidArgs(ctx);
@@ -453,9 +459,9 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 	case MQUICKJS_NIDHOGG_SET_PROCESS_SIGNATURE_LEVEL: {
 		IoctlProcessSignature signature{};
 		ULONG signer = 0, level = 0;
-		if (!GetUint32(ctx, argument, "pid", signature.Pid) || signature.Pid == 0 ||
-			!GetUint32(ctx, argument, "signerType", level) || level > MAXUCHAR ||
-			!GetUint32(ctx, argument, "signatureSigner", signer) || signer > MAXUCHAR)
+		if (!GetUint32(ctx, argument.Get(), "pid", signature.Pid) || signature.Pid == 0 ||
+			!GetUint32(ctx, argument.Get(), "signerType", level) || level > MAXUCHAR ||
+			!GetUint32(ctx, argument.Get(), "signatureSigner", signer) || signer > MAXUCHAR)
 			return InvalidArgs(ctx);
 		signature.SignerType = static_cast<UCHAR>(level);
 		signature.SignatureSigner = static_cast<UCHAR>(signer);
@@ -463,14 +469,14 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 	}
 	case MQUICKJS_NIDHOGG_PROTECT_UNPROTECT_THREAD:
 	case MQUICKJS_NIDHOGG_HIDE_UNHIDE_THREAD:
-		if (!GetUint32(ctx, argument, "tid", thread.Tid) || thread.Tid == 0 ||
-			!GetBool(ctx, argument, "enabled", thread.Protect))
+		if (!GetUint32(ctx, argument.Get(), "tid", thread.Tid) || thread.Tid == 0 ||
+			!GetBool(ctx, argument.Get(), "enabled", thread.Protect))
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, method == MQUICKJS_NIDHOGG_PROTECT_UNPROTECT_THREAD ?
 			IOCTL_PROTECT_UNPROTECT_THREAD : IOCTL_HIDE_UNHIDE_THREAD, &thread, sizeof(thread));
 	case MQUICKJS_NIDHOGG_CLEAR_THREADS:
 	case MQUICKJS_NIDHOGG_LIST_THREADS:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(ThreadType::All))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(ThreadType::All))
 			return InvalidArgs(ctx);
 		if (method == MQUICKJS_NIDHOGG_LIST_THREADS) {
 			if (type == static_cast<ULONG>(ThreadType::All)) return InvalidArgs(ctx);
@@ -480,71 +486,71 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 	case MQUICKJS_NIDHOGG_PROTECT_UNPROTECT_FILE: {
 		WCHAR path[MAX_PATH]{};
 		IoctlFileItem item{};
-		if (!GetWide(ctx, argument, "path", path, MAX_PATH) ||
-			!GetBool(ctx, argument, "enabled", item.Protect))
+		if (!GetWide(ctx, argument.Get(), "path", path, MAX_PATH) ||
+			!GetBool(ctx, argument.Get(), "enabled", item.Protect))
 			return InvalidArgs(ctx);
 		item.FilePath = path;
 		return CallStatus(ctx, device, IOCTL_PROTECT_UNPROTECT_FILE, &item, sizeof(item));
 	}
 	case MQUICKJS_NIDHOGG_CLEAR_PROTECTED_FILES:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(FileType::All))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(FileType::All))
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, IOCTL_CLEAR_PROTECTED_FILES, &type, sizeof(type));
 	case MQUICKJS_NIDHOGG_LIST_FILES:
-		if (!GetUint32(ctx, argument, "type", type) || type != static_cast<ULONG>(FileType::Protected))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type != static_cast<ULONG>(FileType::Protected))
 			return InvalidArgs(ctx);
 		return ListFiles(ctx);
 	case MQUICKJS_NIDHOGG_PROTECT_HIDE_REGITEM:
 	case MQUICKJS_NIDHOGG_UNPROTECT_UNHIDE_REGITEM: {
 		IoctlRegItem item{};
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(RegItemType::HiddenValue) ||
-			!GetWide(ctx, argument, "keyPath", item.KeyPath, REG_KEY_LEN))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(RegItemType::HiddenValue) ||
+			!GetWide(ctx, argument.Get(), "keyPath", item.KeyPath, REG_KEY_LEN))
 			return InvalidArgs(ctx);
 		item.Type = static_cast<RegItemType>(type);
 		if ((item.Type == RegItemType::ProtectedValue || item.Type == RegItemType::HiddenValue) &&
-			!GetWide(ctx, argument, "valueName", item.ValueName, REG_VALUE_LEN))
+			!GetWide(ctx, argument.Get(), "valueName", item.ValueName, REG_VALUE_LEN))
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, method == MQUICKJS_NIDHOGG_PROTECT_HIDE_REGITEM ?
 			IOCTL_PROTECT_HIDE_REGITEM : IOCTL_UNPROTECT_UNHIDE_REGITEM, &item, sizeof(item));
 	}
 	case MQUICKJS_NIDHOGG_CLEAR_REGITEMS:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(RegItemType::HiddenValue))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(RegItemType::HiddenValue))
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, IOCTL_CLEAR_REGITEMS, &type, sizeof(type));
 	case MQUICKJS_NIDHOGG_LIST_REGITEMS:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(RegItemType::HiddenValue))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(RegItemType::HiddenValue))
 			return InvalidArgs(ctx);
 		return ListRegistry(ctx, type);
 	case MQUICKJS_NIDHOGG_ENABLE_DISABLE_ETWTI:
-		if (!GetBool(ctx, argument, "enabled", enabled)) return InvalidArgs(ctx);
+		if (!GetBool(ctx, argument.Get(), "enabled", enabled)) return InvalidArgs(ctx);
 		return CallStatus(ctx, device, IOCTL_ENABLE_DISABLE_ETWTI, &enabled, sizeof(enabled));
 	case MQUICKJS_NIDHOGG_HIDE_UNHIDE_PORT: {
 		IoctlHiddenPort port{};
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(PortType::UDP) ||
-			!GetBool(ctx, argument, "enabled", port.Hide) ||
-			!GetBool(ctx, argument, "remote", port.Remote))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(PortType::UDP) ||
+			!GetBool(ctx, argument.Get(), "enabled", port.Hide) ||
+			!GetBool(ctx, argument.Get(), "remote", port.Remote))
 			return InvalidArgs(ctx);
 		ULONG number = 0;
-		if (!GetUint32(ctx, argument, "port", number) || number == 0 || number > MAXUSHORT)
+		if (!GetUint32(ctx, argument.Get(), "port", number) || number == 0 || number > MAXUSHORT)
 			return InvalidArgs(ctx);
 		port.Type = static_cast<PortType>(type);
 		port.Port = static_cast<USHORT>(number);
 		return CallStatus(ctx, device, IOCTL_HIDE_UNHIDE_PORT, &port, sizeof(port));
 	}
 	case MQUICKJS_NIDHOGG_CLEAR_HIDDEN_PORTS:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(PortType::All))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(PortType::All))
 			return InvalidArgs(ctx);
 		return CallStatus(ctx, device, IOCTL_CLEAR_HIDDEN_PORTS, &type, sizeof(type));
 	case MQUICKJS_NIDHOGG_LIST_HIDDEN_PORTS:
-		if (!GetUint32(ctx, argument, "type", type) || type > static_cast<ULONG>(PortType::UDP))
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > static_cast<ULONG>(PortType::UDP))
 			return InvalidArgs(ctx);
 		return ListPorts(ctx, type);
 	case MQUICKJS_NIDHOGG_LIST_OBCALLBACKS:
-		if (!GetUint32(ctx, argument, "type", type) || type > ObThreadType)
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type > ObThreadType)
 			return InvalidArgs(ctx);
 		return ListCallbacks(ctx, method, type);
 	case MQUICKJS_NIDHOGG_LIST_PSROUTINES:
-		if (!GetUint32(ctx, argument, "type", type) || type < PsCreateProcessTypeEx || type > PsImageLoadType)
+		if (!GetUint32(ctx, argument.Get(), "type", type) || type < PsCreateProcessTypeEx || type > PsImageLoadType)
 			return InvalidArgs(ctx);
 		return ListCallbacks(ctx, method, type);
 	case MQUICKJS_NIDHOGG_LIST_REGCALLBACKS:
@@ -553,7 +559,7 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 		return ListDisabledCallbacks(ctx);
 	default:
 		{
-			JSValue result = ScriptBindingsExtended(ctx, device, method, argument);
+			JSValue result = ScriptBindingsExtended(ctx, device, method, argument.Get());
 			return JS_IsUndefined(result) ?
 				JS_ThrowInternalError(ctx, "Nidhogg method is unavailable") : result;
 		}
