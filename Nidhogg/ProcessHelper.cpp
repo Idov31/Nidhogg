@@ -92,6 +92,7 @@ ULONG GetProcessLockOffset() {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		processLockOffset = 0x1c8;
 		break;
 	default:

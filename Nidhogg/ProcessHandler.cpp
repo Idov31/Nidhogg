@@ -560,6 +560,7 @@ ULONG ProcessHandler::GetTokenOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		tokenOffset = 0x248;
 		break;
 	default:
@@ -604,6 +605,7 @@ ULONG ProcessHandler::GetActiveProcessLinksOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		activeProcessLinks = 0x1d8;
 		break;
 	default:
@@ -653,6 +655,7 @@ ULONG ProcessHandler::GetSignatureLevelOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		signatureLevelOffset = 0x5f8;
 		break;
 	default:

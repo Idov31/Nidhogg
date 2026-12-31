@@ -4,8 +4,8 @@
 #include "IoctlShared.h"
 
 extern "C" {
-	#include "WindowsTypes.h"
-	#include "NidhoggCommon.h"
+#include "WindowsTypes.h"
+#include "NidhoggCommon.h"
 }
 #include "MemoryAllocator.hpp"
 #include "MemoryHelper.h"
@@ -18,44 +18,44 @@ constexpr UCHAR EtwThreatIntProvRegHandleSignature4[] = { 0x4C, 0x8B, 0x15, 0xCC
 
 constexpr Pattern EtwThreatIntProvRegHandlePatterns[] = {
 	{
-		{WIN_1507, WIN_11_22H2},
+		{ WIN_1507, WIN_11_22H2 },
 		sizeof(EtwThreatIntProvRegHandleSignature1),
 		EtwThreatIntProvRegHandleSignature1,
 		0xCC,
 		sizeof(EtwThreatIntProvRegHandleSignature1) - 1,
 		false,
 		1,
-		{WIN_1507, WIN_11_22H2, 8}
+		{ WIN_1507, WIN_11_22H2, 8 }
 	},
 	{
-		{WIN_1507, WIN_11_22H2},
+		{ WIN_1507, WIN_11_22H2 },
 		sizeof(EtwThreatIntProvRegHandleSignature2),
 		EtwThreatIntProvRegHandleSignature2,
 		0xCC,
 		sizeof(EtwThreatIntProvRegHandleSignature2) - 1,
 		false,
 		1,
-		{WIN_1507, WIN_11_22H2, 8}
+		{ WIN_1507, WIN_11_22H2, 8 }
 	},
 	{
-		{WIN_1507, WIN_11_22H2},
+		{ WIN_1507, WIN_11_22H2 },
 		sizeof(EtwThreatIntProvRegHandleSignature3),
 		EtwThreatIntProvRegHandleSignature3,
 		0xCC,
 		sizeof(EtwThreatIntProvRegHandleSignature3) - 1,
 		false,
 		1,
-		{WIN_1507, WIN_11_22H2, 8}
+		{ WIN_1507, WIN_11_22H2, 8 }
 	},
 	{
-		{WIN_11_22H2, WIN_11_25H2},
+		{ WIN_11_22H2, WIN_11_26H2 },
 		sizeof(EtwThreatIntProvRegHandleSignature4),
 		EtwThreatIntProvRegHandleSignature4,
 		0xCC,
 		sizeof(EtwThreatIntProvRegHandleSignature4) - 1,
 		false,
 		1,
-		{WIN_11_22H2, WIN_11_25H2, 7}
+		{ WIN_11_22H2, WIN_11_26H2, 7 }
 	}
 };
 constexpr SIZE_T EtwThreatIntProvRegHandlePatternsCount = sizeof(EtwThreatIntProvRegHandlePatterns) / sizeof(Pattern);
@@ -65,7 +65,7 @@ constexpr UCHAR PspCreateThreadNotifyRoutineSignature[] = { 0x48, 0x8D, 0xCC };
 constexpr UCHAR PspLoadImageNotifyRoutineSignature[] = { 0x48, 0x8D, 0xCC };
 constexpr UCHAR CallbackListHeadSignature[] = { 0x4C, 0x8D, 0xCC };
 constexpr Pattern CallbackListHeadPattern = {
-	{WIN_1507, WIN_11_25H2},
+	{ WIN_1507, WIN_11_26H2 },
 	sizeof(CallbackListHeadSignature),
 	CallbackListHeadSignature,
 	0xCC,
@@ -74,7 +74,7 @@ constexpr Pattern CallbackListHeadPattern = {
 };
 constexpr UCHAR CmpCallbackListLockSignature[] = { 0x48, 0x8D, 0xCC };
 constexpr Pattern CmpCallbackListLockPattern = {
-	{WIN_1507, WIN_11_25H2},
+	{ WIN_1507, WIN_11_26H2 },
 	sizeof(CmpCallbackListLockSignature),
 	CmpCallbackListLockSignature,
 	0xCC,
@@ -83,7 +83,7 @@ constexpr Pattern CmpCallbackListLockPattern = {
 };
 constexpr UCHAR CmpInsertCallbackInListByAltitudeSignature[] = { 0x8B, 0xCB, 0xE8, 0xCC };
 constexpr Pattern CmpInsertCallbackInListByAltitudePattern = {
-	{WIN_1507, WIN_11_25H2},
+	{ WIN_1507, WIN_11_26H2 },
 	sizeof(CmpInsertCallbackInListByAltitudeSignature),
 	CmpInsertCallbackInListByAltitudeSignature,
 	0xCC,
@@ -92,7 +92,7 @@ constexpr Pattern CmpInsertCallbackInListByAltitudePattern = {
 };
 constexpr UCHAR CallFunctionSignature[] = { 0xE8, 0xCC };
 constexpr Pattern CallFunctionPattern = {
-	{WIN_1507, LATEST_VERSION},
+	{ WIN_1507, LATEST_VERSION },
 	sizeof(CallFunctionSignature),
 	CallFunctionSignature,
 	0xCC,
@@ -104,7 +104,7 @@ constexpr UCHAR RoutinesListCountSignature2[] = { 0x75, 0xCC, 0xF0, 0xFF, 0x05, 
 constexpr SIZE_T PsNotifyRoutinesRoutineCountOffset = 0xB;
 
 constexpr Pattern RegistryCallbackListCountPattern = {
-	{WIN_1507, WIN_11_25H2},
+	{ WIN_1507, WIN_11_26H2 },
 	sizeof(RoutinesListCountSignature1),
 	RoutinesListCountSignature1,
 	0xCC,
@@ -114,24 +114,24 @@ constexpr Pattern RegistryCallbackListCountPattern = {
 
 constexpr Pattern RoutinesListCountPatterns[] = {
 	{
-		{WIN_1507, WIN_11_22H2},
+		{ WIN_1507, WIN_11_22H2 },
 		sizeof(RoutinesListCountSignature1),
 		RoutinesListCountSignature1,
 		0xCC,
 		sizeof(RoutinesListCountSignature1) - 1,
 		false,
 		1,
-		{WIN_1507, WIN_11_22H2, PsNotifyRoutinesRoutineCountOffset}
+		{ WIN_1507, WIN_11_22H2, PsNotifyRoutinesRoutineCountOffset }
 	},
 	{
-		{WIN_11_22H2, WIN_11_25H2},
+		{ WIN_11_22H2, WIN_11_26H2 },
 		sizeof(RoutinesListCountSignature2),
 		RoutinesListCountSignature2,
 		0xCC,
 		sizeof(RoutinesListCountSignature2) - 1,
 		false,
 		1,
-		{WIN_11_22H2, WIN_11_25H2, -3}
+		{ WIN_11_22H2, WIN_11_26H2, -3 }
 	}
 };
 constexpr SIZE_T RoutinesListCountPatternsCount = sizeof(RoutinesListCountPatterns) / sizeof(Pattern);
@@ -191,35 +191,35 @@ private:
 	ULONG prevEtwTiValue;
 
 	_IRQL_requires_max_(APC_LEVEL)
-	ULONG GetEtwProviderEnableInfoOffset() const;
+		ULONG GetEtwProviderEnableInfoOffset() const;
 
 	_IRQL_requires_max_(APC_LEVEL)
-	ULONG GetEtwGuidLockOffset() const;
+		ULONG GetEtwGuidLockOffset() const;
 
 	_IRQL_requires_max_(APC_LEVEL)
-	char* MatchCallback(_In_ PVOID callack);
+		char* MatchCallback(_In_ PVOID callack);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool AddCallback(_In_ DisabledKernelCallback& callback);
+		bool AddCallback(_In_ DisabledKernelCallback& callback);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool RemoveCallback(_In_ DisabledKernelCallback* callback);
+		bool RemoveCallback(_In_ DisabledKernelCallback* callback);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	DisabledKernelCallback* FindCallback(_In_ IoctlKernelCallback& callback) const;
+		DisabledKernelCallback* FindCallback(_In_ IoctlKernelCallback& callback) const;
 
 	_IRQL_requires_max_(APC_LEVEL)
-	DisabledKernelCallback* FindCallback(_In_ DisabledKernelCallback& callback) const;
+		DisabledKernelCallback* FindCallback(_In_ DisabledKernelCallback& callback) const;
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCallbackList<PsRoutine>* callbacks = nullptr, 
-		_In_opt_ ULONG64 replacerFunction = 0, 
-		_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
+		NTSTATUS ListAndReplacePsNotifyRoutines(_Inout_opt_ IoctlCallbackList<PsRoutine>* callbacks = nullptr,
+			_In_opt_ ULONG64 replacerFunction = 0,
+			_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlCallbackList<CmCallback>* callbacks = nullptr,
-		_In_opt_ ULONG64 replacerFunction = 0, 
-		_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
+		NTSTATUS ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlCallbackList<CmCallback>* callbacks = nullptr,
+			_In_opt_ ULONG64 replacerFunction = 0,
+			_In_opt_ ULONG64 replacedFunction = 0, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 public:
 	void* operator new(size_t size) {
@@ -232,35 +232,35 @@ public:
 	}
 
 	_IRQL_requires_max_(APC_LEVEL)
-	AntiAnalysisHandler();
+		AntiAnalysisHandler();
 
 	_IRQL_requires_same_
-	_IRQL_requires_(PASSIVE_LEVEL)
-	~AntiAnalysisHandler();
+		_IRQL_requires_(PASSIVE_LEVEL)
+		~AntiAnalysisHandler();
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS EnableDisableEtwTI(_In_ bool enable);
+		NTSTATUS EnableDisableEtwTI(_In_ bool enable);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS RestoreCallback(_In_ IoctlKernelCallback& callback);
+		NTSTATUS RestoreCallback(_In_ IoctlKernelCallback& callback);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS RestoreCallback(_Inout_ DisabledKernelCallback* callback);
+		NTSTATUS RestoreCallback(_Inout_ DisabledKernelCallback* callback);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ReplaceCallback(_In_ IoctlKernelCallback& callback);
+		NTSTATUS ReplaceCallback(_In_ IoctlKernelCallback& callback);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListDisabledCallbacks(_Inout_ IoctlDisabledCallbackList* callbacks, _In_ SIZE_T capacity, _Out_ SIZE_T* bytesWritten);
+		NTSTATUS ListDisabledCallbacks(_Inout_ IoctlDisabledCallbackList* callbacks, _In_ SIZE_T capacity, _Out_ SIZE_T* bytesWritten);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListObCallbacks(_Inout_ IoctlCallbackList<ObCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
+		NTSTATUS ListObCallbacks(_Inout_ IoctlCallbackList<ObCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
+		NTSTATUS ListPsNotifyRoutines(_Inout_ IoctlCallbackList<PsRoutine>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	NTSTATUS ListRegistryCallbacks(_Inout_ IoctlCallbackList<CmCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
+		NTSTATUS ListRegistryCallbacks(_Inout_ IoctlCallbackList<CmCallback>* callbacks, _In_ KPROCESSOR_MODE outputMode = UserMode);
 };
 
 inline AntiAnalysisHandler* NidhoggAntiAnalysisHandler;

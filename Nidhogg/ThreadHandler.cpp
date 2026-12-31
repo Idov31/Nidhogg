@@ -498,6 +498,7 @@ ULONG ThreadHandler::GetThreadListEntryOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		threadListEntry = 0x578;
 		break;
 	default:
@@ -510,7 +511,7 @@ ULONG ThreadHandler::GetThreadListEntryOffset() const {
 
 /*
 * Description:
-* GetThreadListHeadOffset is responsible for getting the thread list head offset depends on the windows version.
+* GetThreadListHeadOffset is responsible for getting the thread list head offset depends on the windows version (ThreadListHead field in _EPROCESS structure).
 *
 * Parameters:
 * There are no parameters.
@@ -541,6 +542,7 @@ ULONG ThreadHandler::GetThreadListHeadOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		threadListHead = 0x370;
 		break;
 	default:
@@ -597,6 +599,7 @@ ULONG ThreadHandler::GetThreadLockOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		threadLockOffset = 0x590;
 		break;
 	default:

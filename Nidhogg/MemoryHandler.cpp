@@ -1989,6 +1989,7 @@ ULONG MemoryHandler::GetVadRootOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		vadRootOffset = 0x558;
 		break;
 	default:
@@ -2001,13 +2002,13 @@ ULONG MemoryHandler::GetVadRootOffset() const {
 
 /*
 * Description:
-* GetPageCommitmentLockOffset is responsible for getting the PageCommitmentLock offset depends on the windows version.
+* GetPageCommitmentLockOffset is responsible for getting the PageTableCommitmentLock offset depends on the windows version.
 * 
 * Parameters:
 * There are no parameters.
 * 
 * Returns:
-* @pageCommitmentLockOffset [ULONG] -- Offset of PageCommitmentLock.
+* @pageCommitmentLockOffset [ULONG] -- Offset of PageTableCommitmentLock.
 */
 _IRQL_requires_max_(APC_LEVEL)
 ULONG MemoryHandler::GetPageCommitmentLockOffset() const {
@@ -2032,6 +2033,7 @@ ULONG MemoryHandler::GetPageCommitmentLockOffset() const {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		pageCommitmentLockOffset = 0x260;
 		break;
 	default:
