@@ -3,4 +3,4 @@
 #include "..\mquickjs\windows\kernel\mquickjs_kernel.h"
 
 JSValue ScriptBindingsExtended(JSContext* ctx, PDEVICE_OBJECT device,
-	MquickjsNidhoggMethod method, JSValue argument);
+	MquickjsNidhoggMethod method, const JSValue* argument);

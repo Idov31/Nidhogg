@@ -29,14 +29,32 @@ namespace {
 		RootedValue(const RootedValue&) = delete;
 		RootedValue& operator=(const RootedValue&) = delete;
 		JSValue Get() const { return reference.val; }
+		/*
+		 * Description: Returns the GC-updated argument slot for another binding.
+		 * Parameters: None.
+		 * Returns: A pointer to the rooted JavaScript value.
+		 */
+		const JSValue* Address() const { return &reference.val; }
 	};
 
-	bool SetProperty(JSContext* ctx, JSValue object, const char* name, JSValue value) {
-		return !JS_IsException(value) && !JS_IsException(JS_SetPropertyStr(ctx, object, name, value));
+	/*
+	 * Description: Sets a property using the object's current GC-updated value.
+	 * Parameters: ctx - JavaScript context; object - rooted destination; name - property name;
+	 *             value - property value.
+	 * Returns: Whether the value was set without a JavaScript exception.
+	 */
+	bool SetProperty(JSContext* ctx, const RootedValue& object, const char* name, JSValue value) {
+		return !JS_IsException(value) && !JS_IsException(JS_SetPropertyStr(ctx, object.Get(), name, value));
 	}
 
-	bool SetItem(JSContext* ctx, JSValue array, SIZE_T index, JSValue value) {
-		return !JS_IsException(value) && !JS_IsException(JS_SetPropertyUint32(ctx, array,
+	/*
+	 * Description: Sets an array item using the array's current GC-updated value.
+	 * Parameters: ctx - JavaScript context; array - rooted destination; index - item index;
+	 *             value - item value.
+	 * Returns: Whether the value was set without a JavaScript exception.
+	 */
+	bool SetItem(JSContext* ctx, const RootedValue& array, SIZE_T index, JSValue value) {
+		return !JS_IsException(value) && !JS_IsException(JS_SetPropertyUint32(ctx, array.Get(),
 			static_cast<uint32_t>(index), value));
 	}
 
@@ -110,20 +128,20 @@ namespace {
 			if (failed) break;
 			if (method == MQUICKJS_NIDHOGG_LIST_OBCALLBACKS) {
 				const auto& item = ob.Items[i];
-				failed = !SetProperty(ctx, entry.Get(), "preOperation", NewAddress(ctx, item.PreOperation)) ||
-					!SetProperty(ctx, entry.Get(), "postOperation", NewAddress(ctx, item.PostOperation)) ||
-					!SetProperty(ctx, entry.Get(), "driverName", NewDriverName(ctx, item.DriverName));
+				failed = !SetProperty(ctx, entry, "preOperation", NewAddress(ctx, item.PreOperation)) ||
+					!SetProperty(ctx, entry, "postOperation", NewAddress(ctx, item.PostOperation)) ||
+					!SetProperty(ctx, entry, "driverName", NewDriverName(ctx, item.DriverName));
 			} else if (method == MQUICKJS_NIDHOGG_LIST_PSROUTINES) {
 				const auto& item = ps.Items[i];
-				failed = !SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, item.CallbackAddress)) ||
-					!SetProperty(ctx, entry.Get(), "driverName", NewDriverName(ctx, item.DriverName));
+				failed = !SetProperty(ctx, entry, "callbackAddress", NewAddress(ctx, item.CallbackAddress)) ||
+					!SetProperty(ctx, entry, "driverName", NewDriverName(ctx, item.DriverName));
 			} else {
 				const auto& item = cm.Items[i];
-				failed = !SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, item.CallbackAddress)) ||
-					!SetProperty(ctx, entry.Get(), "context", NewAddress(ctx, item.Context)) ||
-					!SetProperty(ctx, entry.Get(), "driverName", NewDriverName(ctx, item.DriverName));
+				failed = !SetProperty(ctx, entry, "callbackAddress", NewAddress(ctx, item.CallbackAddress)) ||
+					!SetProperty(ctx, entry, "context", NewAddress(ctx, item.Context)) ||
+					!SetProperty(ctx, entry, "driverName", NewDriverName(ctx, item.DriverName));
 			}
-			if (!failed) failed = !SetItem(ctx, result.Get(), i, entry.Get());
+			if (!failed) failed = !SetItem(ctx, result, i, entry.Get());
 		}
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
@@ -143,9 +161,9 @@ namespace {
 		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get()) ||
-				!SetProperty(ctx, entry.Get(), "type", JS_NewUint32(ctx, items[i].Type)) ||
-				!SetProperty(ctx, entry.Get(), "callbackAddress", NewAddress(ctx, items[i].CallbackAddress)) ||
-				!SetItem(ctx, result.Get(), i, entry.Get());
+				!SetProperty(ctx, entry, "type", JS_NewUint32(ctx, items[i].Type)) ||
+				!SetProperty(ctx, entry, "callbackAddress", NewAddress(ctx, items[i].CallbackAddress)) ||
+				!SetItem(ctx, result, i, entry.Get());
 		}
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
@@ -171,7 +189,7 @@ namespace {
 		bool failed = JS_IsException(result.Get());
 		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			JSValue value = NewWideString(ctx, files.Get()[i].Path, MAX_PATH);
-			failed = !SetItem(ctx, result.Get(), i, value);
+			failed = !SetItem(ctx, result, i, value);
 		}
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
@@ -197,12 +215,12 @@ namespace {
 		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get()) ||
-				!SetProperty(ctx, entry.Get(), "type", JS_NewUint32(ctx, items.Get()[i].Type)) ||
-				!SetProperty(ctx, entry.Get(), "keyPath", NewWideString(ctx, items.Get()[i].KeyPath, REG_KEY_LEN));
+				!SetProperty(ctx, entry, "type", JS_NewUint32(ctx, items.Get()[i].Type)) ||
+				!SetProperty(ctx, entry, "keyPath", NewWideString(ctx, items.Get()[i].KeyPath, REG_KEY_LEN));
 			if (!failed && (items.Get()[i].Type == static_cast<ULONG>(RegItemType::ProtectedValue) ||
 				items.Get()[i].Type == static_cast<ULONG>(RegItemType::HiddenValue)))
-				failed = !SetProperty(ctx, entry.Get(), "valueName", NewWideString(ctx, items.Get()[i].ValueName, REG_VALUE_LEN));
-			if (!failed) failed = !SetItem(ctx, result.Get(), i, entry.Get());
+				failed = !SetProperty(ctx, entry, "valueName", NewWideString(ctx, items.Get()[i].ValueName, REG_VALUE_LEN));
+			if (!failed) failed = !SetItem(ctx, result, i, entry.Get());
 		}
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
@@ -228,9 +246,9 @@ namespace {
 		for (ULONG i = 0; i < list.Required && !failed; ++i) {
 			RootedValue entry(ctx, JS_NewObject(ctx));
 			failed = JS_IsException(entry.Get()) ||
-				!SetProperty(ctx, entry.Get(), "port", JS_NewUint32(ctx, ports.Get()[i].Port)) ||
-				!SetProperty(ctx, entry.Get(), "remote", JS_NewBool(ports.Get()[i].Remote != 0)) ||
-				!SetItem(ctx, result.Get(), i, entry.Get());
+				!SetProperty(ctx, entry, "port", JS_NewUint32(ctx, ports.Get()[i].Port)) ||
+				!SetProperty(ctx, entry, "remote", JS_NewBool(ports.Get()[i].Remote != 0)) ||
+				!SetItem(ctx, result, i, entry.Get());
 		}
 		if (failed) return JS_EXCEPTION;
 		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
@@ -394,6 +412,11 @@ namespace {
 		return JS_TRUE;
 	}
 
+	/*
+	 * Description: Builds a rooted JavaScript array of process or thread IDs.
+	 * Parameters: ctx - JavaScript context; type - list type; threads - select thread IDs.
+	 * Returns: The ID array or a JavaScript exception.
+	 */
 	JSValue ListIds(JSContext* ctx, ULONG type, bool threads) {
 		if (ScriptDeadlineExceeded())
 			return JS_ThrowInternalError(ctx, "script deadline exceeded");
@@ -409,10 +432,13 @@ namespace {
 		status = threads ? nidhogg$ListThreads(&list) : nidhogg$ListProcesses(&list);
 		if (!NT_SUCCESS(status))
 			return JS_ThrowInternalError(ctx, "Nidhogg list changed during read: 0x%08X", status);
-		JSValue result = JS_NewArray(ctx, static_cast<int>(list.Required));
-		for (ULONG i = 0; i < list.Required && !JS_IsException(result); ++i)
-			JS_SetPropertyUint32(ctx, result, i, JS_NewUint32(ctx, ids.Get()[i]));
-		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result;
+		RootedValue result(ctx, JS_NewArray(ctx, static_cast<int>(list.Required)));
+		if (JS_IsException(result.Get())) return JS_EXCEPTION;
+		for (ULONG i = 0; i < list.Required; ++i) {
+			if (!SetItem(ctx, result, i, JS_NewUint32(ctx, ids.Get()[i])))
+				return JS_EXCEPTION;
+		}
+		return ScriptDeadlineExceeded() ? JS_ThrowInternalError(ctx, "script deadline exceeded") : result.Get();
 	}
 }
 
@@ -559,7 +585,7 @@ JSValue ScriptBindingsDispatch(JSContext* ctx, void* opaque, MquickjsNidhoggMeth
 		return ListDisabledCallbacks(ctx);
 	default:
 		{
-			JSValue result = ScriptBindingsExtended(ctx, device, method, argument.Get());
+			JSValue result = ScriptBindingsExtended(ctx, device, method, argument.Address());
 			return JS_IsUndefined(result) ?
 				JS_ThrowInternalError(ctx, "Nidhogg method is unavailable") : result;
 		}
