@@ -639,7 +639,8 @@ void MemoryHandler::RestoreModules(_In_ ULONG pid) {
 	HiddenModuleEntry* item = FindListEntry<HiddenItemsList, HiddenModuleEntry, ULONG>(hiddenModules, pid, finder);
 
 	while (item) {
-		RestoreModule(item);
+		if (!NT_SUCCESS(RestoreModule(item)))
+			break;
 		item = FindListEntry<HiddenItemsList, HiddenModuleEntry, ULONG>(hiddenModules, pid, finder);
 	}
 }
@@ -664,14 +665,24 @@ NTSTATUS MemoryHandler::RestoreModule(_In_ HiddenModuleEntry* moduleEntry) {
 
 	if (!moduleEntry)
 		return STATUS_INVALID_PARAMETER;
+	auto finder = [](_In_ const HiddenModuleEntry* item, _In_ HiddenModuleEntry* searched) {
+		return item == searched;
+	};
+	moduleEntry = ExtractListEntry<HiddenItemsList, HiddenModuleEntry, HiddenModuleEntry*>(
+		&hiddenModules, moduleEntry, finder);
+	if (!moduleEntry)
+		return STATUS_NOT_FOUND;
 	status = PsLookupProcessByProcessId(ULongToHandle(moduleEntry->Pid), &targetProcess);
 
-	if (!NT_SUCCESS(status))
+	if (!NT_SUCCESS(status)) {
+		AddEntry<HiddenItemsList, HiddenModuleEntry>(&hiddenModules, moduleEntry);
 		return status;
+	}
 	status = RestorePebModule(targetProcess, moduleEntry);
 
 	if (!NT_SUCCESS(status)) {
 		ObDereferenceObject(targetProcess);
+		AddEntry<HiddenItemsList, HiddenModuleEntry>(&hiddenModules, moduleEntry);
 		return status;
 	}
 
@@ -680,9 +691,8 @@ NTSTATUS MemoryHandler::RestoreModule(_In_ HiddenModuleEntry* moduleEntry) {
 	FreeVirtualMemory(moduleEntry->ModuleName);
 	FreeVirtualMemory(moduleEntry->VadModuleName);
 
-	if (IsValidListEntry(&moduleEntry->Entry) && !RemoveListEntry(&hiddenModules, moduleEntry))
-		status = STATUS_UNSUCCESSFUL;
 	ObDereferenceObject(targetProcess);
+	FreeVirtualMemory(moduleEntry);
 	return status;
 }
 
@@ -850,24 +860,28 @@ NTSTATUS MemoryHandler::HideDriver(_In_ wchar_t* driverPath) {
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS MemoryHandler::UnhideDriver(_In_ wchar_t* driverPath) {
 	PKLDR_DATA_TABLE_ENTRY loadedModulesEntry = NULL;
-	NTSTATUS status = STATUS_SUCCESS;
-	HiddenDriverEntry* driverEntry = nullptr;
-
-	if (!FindHiddenDriver(driverPath, &driverEntry))
+	if (!driverPath || !IsValidPath(driverPath))
+		return STATUS_INVALID_PARAMETER;
+	auto finder = [](_In_ const HiddenDriverEntry* item, _In_ wchar_t* path) {
+		return _wcsicmp(item->DriverPath, path) == 0;
+	};
+	HiddenDriverEntry* driverEntry = ExtractListEntry<HiddenItemsList, HiddenDriverEntry, wchar_t*>(
+		&hiddenDrivers, driverPath, finder);
+	if (!driverEntry)
 		return STATUS_NOT_FOUND;
 
-	if (!ExAcquireResourceExclusiveLite(PsLoadedModuleResource, 1))
+	if (!ExAcquireResourceExclusiveLite(PsLoadedModuleResource, 1)) {
+		AddEntry<HiddenItemsList, HiddenDriverEntry>(&hiddenDrivers, driverEntry);
 		return STATUS_ABANDONED;
+	}
 
 	PLIST_ENTRY pListEntry = PsLoadedModuleList->InLoadOrderLinks.Flink;
 	loadedModulesEntry = CONTAINING_RECORD(pListEntry, KLDR_DATA_TABLE_ENTRY, InLoadOrderLinks);
 	InsertTailList(&loadedModulesEntry->InLoadOrderLinks, reinterpret_cast<PLIST_ENTRY>(driverEntry->OriginalEntry));
 
-	if (!RemoveListEntry(&hiddenDrivers, driverEntry))
-		status = STATUS_UNSUCCESSFUL;
-
 	ExReleaseResourceLite(PsLoadedModuleResource);
-	return status;
+	FreeVirtualMemory(driverEntry);
+	return STATUS_SUCCESS;
 }
 
 /*

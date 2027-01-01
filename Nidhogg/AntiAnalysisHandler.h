@@ -189,6 +189,7 @@ private:
 	CallbackList obCallbacks;
 	CallbackList cmCallbacks;
 	PushLock callbackChangeLock;
+	bool callbackUnloadStarted;
 	ULONG prevEtwTiValue;
 
 	_IRQL_requires_max_(APC_LEVEL)
@@ -247,6 +248,9 @@ public:
 
 	_IRQL_requires_max_(APC_LEVEL)
 		NTSTATUS ReplaceCallback(_In_ IoctlKernelCallback& callback);
+
+	_IRQL_requires_(PASSIVE_LEVEL)
+		NTSTATUS PrepareCallbackUnload();
 
 	_IRQL_requires_max_(APC_LEVEL)
 		NTSTATUS ListDisabledCallbacks(_Inout_ IoctlDisabledCallbackList* callbacks, _In_ SIZE_T capacity, _Out_ SIZE_T* bytesWritten);

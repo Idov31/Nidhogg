@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "AntiAnalysisHandler.h"
+#include "Nidhogg.h"
 
 /*
 * Description:
@@ -14,6 +15,7 @@
 _IRQL_requires_max_(APC_LEVEL)
 AntiAnalysisHandler::AntiAnalysisHandler() {
 	prevEtwTiValue = 0;
+	callbackUnloadStarted = false;
 	callbackChangeLock.Init();
 
 	if (!InitializeList(&psRoutines))
@@ -208,7 +210,11 @@ NTSTATUS AntiAnalysisHandler::RestoreCallback(_In_ IoctlKernelCallback& callback
 
 	if (!callbackEntry)
 		return STATUS_NOT_FOUND;
-	return RestoreCallback(callbackEntry);
+	NTSTATUS status = RestoreCallback(callbackEntry);
+	if (NT_SUCCESS(status) && !Features.FltEnabled &&
+		!psRoutines.Count && !obCallbacks.Count && !cmCallbacks.Count)
+		NidhoggDriverObject->DriverUnload = NidhoggUnload;
+	return status;
 }
 
 /*
@@ -307,6 +313,8 @@ NTSTATUS AntiAnalysisHandler::ReplaceCallback(_In_ IoctlKernelCallback& callback
 	if (!callback.CallbackAddress || callback.Type > CmRegistryType)
 		return STATUS_INVALID_PARAMETER;
 	AutoLock changeLock(callbackChangeLock);
+	if (callbackUnloadStarted || NidhoggTeardownStarted)
+		return STATUS_DEVICE_NOT_READY;
 	if (FindCallback(callback))
 		return STATUS_OBJECT_NAME_COLLISION;
 	DisabledKernelCallback* callbackEntry = AllocateMemory<DisabledKernelCallback*>(sizeof(DisabledKernelCallback));
@@ -388,10 +396,48 @@ NTSTATUS AntiAnalysisHandler::ReplaceCallback(_In_ IoctlKernelCallback& callback
 		CallbackList* list = (callback.Type == ObProcessType || callback.Type == ObThreadType) ? &obCallbacks :
 			callback.Type == CmRegistryType ? &cmCallbacks : &psRoutines;
 		AddEntry<CallbackList, DisabledKernelCallback>(list, callbackEntry);
+		if (!Features.FltEnabled)
+			NidhoggDriverObject->DriverUnload = nullptr;
 	}
 	else
 		FreeVirtualMemory(callbackEntry);
 	return status;
+}
+
+/*
+* Description:
+* PrepareCallbackUnload restores every disabled callback before the driver can unload.
+*
+* Parameters:
+* There are no parameters.
+*
+* Returns:
+* @status [NTSTATUS] -- Restoration status; failure leaves unloading disabled.
+*/
+_IRQL_requires_(PASSIVE_LEVEL)
+NTSTATUS AntiAnalysisHandler::PrepareCallbackUnload() {
+	AutoLock changeLock(callbackChangeLock);
+	callbackUnloadStarted = true;
+	CallbackList* lists[] = { &psRoutines, &obCallbacks, &cmCallbacks };
+	for (CallbackList* list : lists) {
+		while (list->Count) {
+			DisabledKernelCallback* entry = nullptr;
+			{
+				AutoLock listLock(list->Lock);
+				if (IsListEmpty(list->Items)) {
+					callbackUnloadStarted = false;
+					return STATUS_DATA_ERROR;
+				}
+				entry = CONTAINING_RECORD(list->Items->Flink, DisabledKernelCallback, Entry);
+			}
+			NTSTATUS status = RestoreCallback(entry);
+			if (!NT_SUCCESS(status)) {
+				callbackUnloadStarted = false;
+				return status;
+			}
+		}
+	}
+	return STATUS_SUCCESS;
 }
 
 /*
