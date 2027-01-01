@@ -139,23 +139,28 @@ NTSTATUS ThreadHandler::UnhideThread(_In_ ULONG tid) {
 
 	if (tid == 0)
 		return STATUS_INVALID_PARAMETER;
-	HiddenThreadEntry* thread = FindListEntry<ThreadList, HiddenThreadEntry, ULONG>(this->hiddenThreads, tid, finder);
+	HiddenThreadEntry* thread = ExtractListEntry<ThreadList, HiddenThreadEntry, ULONG>(&hiddenThreads, tid, finder);
 
-	if (!thread || thread->Tid == 0)
+	if (!thread)
 		return STATUS_NOT_FOUND;
+	auto restoreEntry = [&]() { AddEntry<ThreadList, HiddenThreadEntry>(&hiddenThreads, thread); };
 
 	ULONG lockOffset = GetProcessLockOffset();
 	ULONG threadListHeadOffset = GetThreadListHeadOffset();
 
-	if (threadListHeadOffset == 0 || lockOffset == 0)
+	if (threadListHeadOffset == 0 || lockOffset == 0) {
+		restoreEntry();
 		return STATUS_NOT_FOUND;
+	}
 
 	status = PsLookupProcessByProcessId(UlongToHandle(thread->Pid), &owningProcess);
 
 	// As backup, if the previous owning process is not found attach the thread to explorer.
 	if (!NT_SUCCESS(status)) {
-		if (status != STATUS_NOT_FOUND)
+		if (status != STATUS_NOT_FOUND) {
+			restoreEntry();
 			return status;
+		}
 
 		ULONG explorerPid = 0;
 
@@ -163,16 +168,21 @@ NTSTATUS ThreadHandler::UnhideThread(_In_ ULONG tid) {
 			explorerPid = FindPidByName(L"explorer.exe");
 		}
 		__except (EXCEPTION_EXECUTE_HANDLER) {
+			restoreEntry();
 			return GetExceptionCode();
 		}
 
-		if (!NT_SUCCESS(status))
-			return status;
+		if (!explorerPid) {
+			restoreEntry();
+			return STATUS_NOT_FOUND;
+		}
 
 		status = PsLookupProcessByProcessId(UlongToHandle(explorerPid), &owningProcess);
 
-		if (!NT_SUCCESS(status))
+		if (!NT_SUCCESS(status)) {
+			restoreEntry();
 			return status;
+		}
 	}
 
 	PEX_PUSH_LOCK listLock = reinterpret_cast<PEX_PUSH_LOCK>(reinterpret_cast<ULONG_PTR>(owningProcess) + lockOffset);
@@ -189,8 +199,12 @@ NTSTATUS ThreadHandler::UnhideThread(_In_ ULONG tid) {
 	ExReleasePushLockExclusive(listLock);
 	ObDereferenceObject(owningProcess);
 
-	status = RemoveListEntry<ThreadList, HiddenThreadEntry>(&hiddenThreads, thread) ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL;
-	return status;
+	if (!NT_SUCCESS(status)) {
+		restoreEntry();
+		return status;
+	}
+	FreeVirtualMemory(thread);
+	return STATUS_SUCCESS;
 }
 
 /*

@@ -154,11 +154,6 @@ NTSTATUS ProcessHandler::UnhideProcess(_In_ ULONG pid) {
 
 	if (!IsValidPid(pid))
 		return STATUS_INVALID_PARAMETER;
-	entryToRestore = FindListEntry<ProcessList, HiddenProcessEntry, ULONG>(this->hiddenProcesses, pid, finder);
-
-	if (!entryToRestore)
-		return STATUS_NOT_FOUND;
-
 	ULONG activeProcessLinkListOffset = GetActiveProcessLinksOffset();
 	ULONG lockOffset = GetProcessLockOffset();
 
@@ -169,6 +164,11 @@ NTSTATUS ProcessHandler::UnhideProcess(_In_ ULONG pid) {
 
 	if (!NT_SUCCESS(status))
 		return status;
+	entryToRestore = ExtractListEntry<ProcessList, HiddenProcessEntry, ULONG>(&hiddenProcesses, pid, finder);
+	if (!entryToRestore) {
+		ObDereferenceObject(targetProcess);
+		return STATUS_NOT_FOUND;
+	}
 
 	PLIST_ENTRY processListEntry = reinterpret_cast<PLIST_ENTRY>(reinterpret_cast<ULONG_PTR>(targetProcess) + activeProcessLinkListOffset);
 
@@ -181,9 +181,8 @@ NTSTATUS ProcessHandler::UnhideProcess(_In_ ULONG pid) {
 	ExReleasePushLockExclusive(listLock);
 	ObDereferenceObject(targetProcess);
 	
-	status = RemoveListEntry<ProcessList, HiddenProcessEntry>(&hiddenProcesses, entryToRestore) ? STATUS_SUCCESS : STATUS_UNSUCCESSFUL;
-
-	return status;
+	FreeVirtualMemory(entryToRestore);
+	return STATUS_SUCCESS;
 }
 
 /*
