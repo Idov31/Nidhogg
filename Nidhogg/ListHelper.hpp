@@ -129,8 +129,7 @@ inline bool RemoveListEntry(_Inout_ List* list, _In_ ListItem* entry) {
 
 	AutoLock locker(list->Lock);
 	
-	if (!RemoveEntryList(&entry->Entry))
-		return false;
+	RemoveEntryList(&entry->Entry);
 	list->Count--;
 	FreeVirtualMemory(entry);
 	return true;
@@ -149,24 +148,16 @@ inline bool RemoveListEntry(_Inout_ List* list, _In_ ListItem* entry) {
 _IRQL_requires_max_(APC_LEVEL)
 template<ListType List, ListItemType ListItem>
 inline void ClearList(_Inout_ List* list) {
-	ListItem* entry = nullptr;
-	PLIST_ENTRY next = nullptr;
-
 	if (!list)
 		return;
 	AutoLock locker(list->Lock);
 
-	if (list->Count == 0 || !list->Items)
+	if (!list->Items)
 		return;
-	PLIST_ENTRY current = list->Items;
-
-	while (current->Flink != list->Items) {
-		current = current->Flink;
-		entry = CONTAINING_RECORD(current, ListItem, Entry);
-		next = current->Flink;
-		RemoveEntryList(current);
+	while (!IsListEmpty(list->Items)) {
+		PLIST_ENTRY current = RemoveHeadList(list->Items);
+		ListItem* entry = CONTAINING_RECORD(current, ListItem, Entry);
 		FreeVirtualMemory(entry);
-		current = next;
 	}
 
 	list->Count = 0;
@@ -179,6 +170,7 @@ inline void ClearList(_Inout_ List* list) {
 *
 * Parameters:
 * @list [_Inout_ List] -- List to clear.
+* @function [_In_ CleanupFunction<ListItem>] -- Cleanup to run for each entry.
 *
 * Returns:
 * There is no return value.
@@ -186,25 +178,26 @@ inline void ClearList(_Inout_ List* list) {
 _IRQL_requires_max_(APC_LEVEL)
 template<ListType List, ListItemType ListItem>
 inline void ClearList(_Inout_ List* list, _In_ CleanupFunction<ListItem> function) {
-	ListItem* entry = nullptr;
-
 	if (!list || !function)
 		return;
 	list->Lock.Lock();
 
-	if (list->Count == 0 || !list->Items) {
+	if (!list->Items) {
 		list->Lock.Unlock();
 		return;
 	}
-	PLIST_ENTRY current = list->Items;
-
-	while (current->Flink != list->Items) {
-		current = current->Flink;
-		entry = CONTAINING_RECORD(current, ListItem, Entry);
-		current = current->Flink;
+	while (!IsListEmpty(list->Items)) {
+		PLIST_ENTRY current = list->Items->Flink;
+		ListItem* entry = CONTAINING_RECORD(current, ListItem, Entry);
 		list->Lock.Unlock();
 		function(entry);
 		list->Lock.Lock();
+		if (list->Items->Flink == current) {
+			RemoveHeadList(list->Items);
+			if (list->Count)
+				list->Count--;
+			FreeVirtualMemory(entry);
+		}
 	}
 
 	list->Count = 0;
