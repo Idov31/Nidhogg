@@ -24,11 +24,6 @@ constexpr wchar_t REG_CALLBACK_ALTITUDE[] = L"31122.6172";
 inline PDRIVER_OBJECT NidhoggDriverObject = nullptr;
 inline LONG NidhoggTeardownStarted = 0;
 
-extern "C" {
-    ULONG WindowsBuildNumber = 0;
-    decltype(ExAllocatePool2)* AllocatePool2 = nullptr;
-}
-
 // Prototypes.
 DRIVER_INITIALIZE NidhoggEntry;
 DRIVER_UNLOAD NidhoggUnload;

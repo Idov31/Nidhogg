@@ -7,6 +7,12 @@
 #include "ScriptEngine.h"
 #include <InitialOperationsGenerated.h>
 #endif
+
+extern "C" {
+	ULONG WindowsBuildNumber = 0;
+	decltype(ExAllocatePool2)* AllocatePool2 = nullptr;
+}
+
 /*
 * Description:
 * DriverEntry starts the driver directly or creates it for reflective loading.
