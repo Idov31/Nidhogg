@@ -22,20 +22,30 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Install Windows SDK 10.0.28000
+      - name: Install Windows SDK and WDK 10.0.28000
         shell: pwsh
         run: |
-          $installer = Join-Path $env:RUNNER_TEMP 'winsdksetup-28000.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2342535' -OutFile $installer
-          & $installer /features OptionId.DesktopCPPx64 /quiet /norestart
-          if ($LASTEXITCODE -notin @(0, 3010)) { exit $LASTEXITCODE }
-          $sdkInclude = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\Include\10.0.28000.0'
-          if (-not (Test-Path $sdkInclude)) { throw 'Windows SDK 10.0.28000.0 was not installed' }
-
-      - name: Install Windows Driver Kit
-        shell: pwsh
-        run: choco install windowsdriverkit10 --yes --no-progress
+          $sdkInstaller = Join-Path $env:RUNNER_TEMP 'winsdksetup-28000.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?linkid=2382519' -OutFile $sdkInstaller
+          $sdkExit = (Start-Process -FilePath $sdkInstaller -ArgumentList '/features', 'OptionId.DesktopCPPx64', '/quiet', '/norestart' -Wait -PassThru -WindowStyle Hidden).ExitCode
+          if ($sdkExit -notin @(0, 3010)) { exit $sdkExit }
+          $wdkInstaller = Join-Path $env:RUNNER_TEMP 'wdksetup-28000.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2388152' -OutFile $wdkInstaller
+          $wdkExit = (Start-Process -FilePath $wdkInstaller -ArgumentList '/features', 'OptionId.WindowsDriverKitComplete', '/quiet', '/norestart' -Wait -PassThru -WindowStyle Hidden).ExitCode
+          if ($wdkExit -notin @(0, 3010)) { exit $wdkExit }
+          $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+          foreach ($relativePath in @(
+            'Include\10.0.28000.0\shared\sdkddkver.h',
+            'Lib\10.0.28000.0\um\x64\gdi32.lib',
+            'Include\10.0.28000.0\km\fltKernel.h',
+            'Lib\10.0.28000.0\km\x64\fltmgr.lib')) {
+            if (-not (Test-Path (Join-Path $kitRoot $relativePath))) {
+              throw "Missing Windows SDK/WDK 10.0.28000.0 component: $relativePath"
+            }
+          }
 
       - name: Build solution
         shell: pwsh
-        run: msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false
+        run: |
+          $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+          msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false /p:WindowsTargetPlatformVersion=10.0.28000.0 "/p:WindowsSdkDir=$kitRoot\"
