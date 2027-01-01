@@ -235,6 +235,7 @@
     <ClInclude Include="NetworkHandler.h" />
     <ClInclude Include="NidhoggCommon.h" />
     <ClInclude Include="Nidhogg.h" />
+    <ClInclude Include="NidhoggFlt.h" />
     <ClInclude Include="NofLoader.h" />
     <ClInclude Include="NofApi.h" />
     <ClInclude Include="NofApiAdvanced.h" />
@@ -262,6 +263,7 @@
     <ClCompile Include="MemoryHandler.cpp" />
     <ClCompile Include="NetworkHandler.cpp" />
     <ClCompile Include="Nidhogg.cpp" />
+    <ClCompile Include="NidhoggFlt.cpp" />
     <ClCompile Include="NofLoader.cpp" />
     <ClCompile Include="NofApi.cpp" Condition="'$(Platform)'=='x64'" />
     <ClCompile Include="NofApiAdvanced.cpp" Condition="'$(Platform)'=='x64'" />
