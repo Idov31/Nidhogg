@@ -12,8 +12,10 @@ static const FLT_OPERATION_REGISTRATION NidhoggOperations[] = {
 	{ IRP_MJ_OPERATION_END }
 };
 
+// Callback restoration must be able to refuse an unload.
 static const FLT_REGISTRATION NidhoggFilterRegistration = {
-	sizeof(FLT_REGISTRATION), FLT_REGISTRATION_VERSION, 0, nullptr,
+	sizeof(FLT_REGISTRATION), FLT_REGISTRATION_VERSION,
+	FLTFL_REGISTRATION_DO_NOT_SUPPORT_SERVICE_STOP, nullptr,
 	NidhoggOperations, NidhoggFilterUnload, NidhoggInstanceSetup
 };
 
