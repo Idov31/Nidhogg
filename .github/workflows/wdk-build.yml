@@ -38,4 +38,4 @@ jobs:
 
       - name: Build solution
         shell: pwsh
-        run: msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:SignMode=Off /p:DeployOnBuild=false
+        run: msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false
