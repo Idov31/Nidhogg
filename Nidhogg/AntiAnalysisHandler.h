@@ -188,6 +188,7 @@ private:
 	CallbackList psRoutines;
 	CallbackList obCallbacks;
 	CallbackList cmCallbacks;
+	PushLock callbackChangeLock;
 	ULONG prevEtwTiValue;
 
 	_IRQL_requires_max_(APC_LEVEL)
@@ -198,9 +199,6 @@ private:
 
 	_IRQL_requires_max_(APC_LEVEL)
 		char* MatchCallback(_In_ PVOID callack);
-
-	_IRQL_requires_max_(APC_LEVEL)
-		bool AddCallback(_In_ DisabledKernelCallback& callback);
 
 	_IRQL_requires_max_(APC_LEVEL)
 		bool RemoveCallback(_In_ DisabledKernelCallback* callback);
