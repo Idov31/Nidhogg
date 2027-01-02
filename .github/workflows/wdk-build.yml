@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     name: Build Release x64
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2022
 
     steps:
       - name: Checkout
@@ -22,46 +22,18 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Install Windows SDK and WDK 10.0.28000
-        shell: pwsh
-        run: |
-          $sdkInstaller = Join-Path $env:RUNNER_TEMP 'winsdksetup-28000.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?linkid=2382519' -OutFile $sdkInstaller
-          $sdkExit = (Start-Process -FilePath $sdkInstaller -ArgumentList '/features', 'OptionId.DesktopCPPx64', '/quiet', '/norestart' -Wait -PassThru -WindowStyle Hidden).ExitCode
-          if ($sdkExit -notin @(0, 3010)) { exit $sdkExit }
-          $wdkInstaller = Join-Path $env:RUNNER_TEMP 'wdksetup-28000.exe'
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2388152' -OutFile $wdkInstaller
-          $wdkExit = (Start-Process -FilePath $wdkInstaller -ArgumentList '/features', 'OptionId.WindowsDriverKitComplete', '/quiet', '/norestart' -Wait -PassThru -WindowStyle Hidden).ExitCode
-          if ($wdkExit -notin @(0, 3010)) { exit $wdkExit }
-      - name: Install Visual Studio WDK component
-        shell: pwsh
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vsPath = & $vswhere -latest -products '*' -property installationPath
-          if (-not $vsPath) { throw 'Visual Studio installation was not found' }
-          $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
-          $arguments = "modify --installPath `"$vsPath`" --add Component.Microsoft.Windows.DriverKit --quiet --norestart"
-          $vsExit = (Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden).ExitCode
-          if ($vsExit -notin @(0, 3010)) {
-            Get-ChildItem (Join-Path $env:TEMP 'dd_*.log') -ErrorAction SilentlyContinue |
-              Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object {
-                Write-Host "Visual Studio installer log: $($_.FullName)"
-                Get-Content $_.FullName -Tail 80
-              }
-            exit $vsExit
-          }
-
       - name: Verify Windows SDK and WDK
         shell: pwsh
         run: |
           $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
           foreach ($relativePath in @(
-            'Include\10.0.28000.0\shared\sdkddkver.h',
-            'Lib\10.0.28000.0\um\x64\gdi32.lib',
-            'Include\10.0.28000.0\km\fltKernel.h',
-            'Lib\10.0.28000.0\km\x64\fltmgr.lib')) {
+            'Include\10.0.26100.0\shared\sdkddkver.h',
+            'Lib\10.0.26100.0\um\x64\gdi32.lib',
+            'Include\10.0.26100.0\km\fltKernel.h',
+            'Lib\10.0.26100.0\km\x64\fltmgr.lib',
+            'build\10.0.26100.0\bin\Microsoft.DriverKit.Build.Tasks.17.0.dll')) {
             if (-not (Test-Path (Join-Path $kitRoot $relativePath))) {
-              throw "Missing Windows SDK/WDK 10.0.28000.0 component: $relativePath"
+              throw "Missing Windows SDK/WDK 10.0.26100.0 component: $relativePath"
             }
           }
 
@@ -69,4 +41,13 @@ jobs:
         shell: pwsh
         run: |
           $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
-          msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false /p:WindowsTargetPlatformVersion=10.0.28000.0 "/p:WindowsSdkDir=$kitRoot\"
+          $errorLog = Join-Path $env:RUNNER_TEMP 'msbuild-errors.log'
+          msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false /p:WindowsTargetPlatformVersion=10.0.26100.0 "/p:WindowsSdkDir=$kitRoot\" "/flp:logfile=$errorLog;errorsonly"
+          $buildExit = $LASTEXITCODE
+          if ($buildExit -ne 0) {
+            Get-Content $errorLog -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object {
+              $message = $_.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Host "::error::$message"
+            }
+            exit $buildExit
+          }
