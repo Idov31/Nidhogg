@@ -341,7 +341,7 @@ bool RegistryHandler::ProtectKey(_In_ const std::wstring& key, _In_ bool protect
 	DWORD ioctl = protect ? IOCTL_PROTECT_HIDE_REGITEM : IOCTL_UNPROTECT_UNHIDE_REGITEM;;
 	wcscpy_s(item.KeyPath, kernelSyntaxRegistryKey.length() + 1, kernelSyntaxRegistryKey.data());
 
-	return DeviceIoControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -372,7 +372,7 @@ bool RegistryHandler::HideKey(_In_ const std::wstring& key, _In_ bool hide) {
 		return false;
 	DWORD ioctl = hide ? IOCTL_PROTECT_HIDE_REGITEM : IOCTL_UNPROTECT_UNHIDE_REGITEM;
 	wcscpy_s(item.KeyPath, kernelSyntaxRegistryKey.length() + 1, kernelSyntaxRegistryKey.data());
-	return DeviceIoControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -406,7 +406,7 @@ bool RegistryHandler::ProtectValue(_In_ const std::wstring& key, _In_ const std:
 	DWORD ioctl = protect ? IOCTL_PROTECT_HIDE_REGITEM : IOCTL_UNPROTECT_UNHIDE_REGITEM;
 	wcscpy_s(item.KeyPath, kernelSyntaxRegistryKey.length() + 1, kernelSyntaxRegistryKey.data());
 	wcscpy_s(item.ValueName, valueName.length() + 1, valueName.data());
-	return DeviceIoControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -440,7 +440,7 @@ bool RegistryHandler::HideValue(_In_ const std::wstring& key, _In_ const std::ws
 	DWORD ioctl = hide ? IOCTL_PROTECT_HIDE_REGITEM : IOCTL_UNPROTECT_UNHIDE_REGITEM;
 	wcscpy_s(item.KeyPath, kernelSyntaxRegistryKey.length() + 1, kernelSyntaxRegistryKey.data());
 	wcscpy_s(item.ValueName, valueName.length() + 1, valueName.data());
-	return DeviceIoControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), ioctl, &item, sizeof(item), nullptr, 0, &returned, nullptr);
 }
 
 /*
@@ -459,7 +459,7 @@ std::vector<std::wstring> RegistryHandler::ListKeys(_In_ RegItemType type) {
 	IoctlRegistryList result{};
 	result.Type = type;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
 		&result, sizeof(result),
 		&result, sizeof(result), &returned, nullptr))
 		throw RegistryHandlerException("Failed to list protected registry keys");
@@ -472,7 +472,7 @@ std::vector<std::wstring> RegistryHandler::ListKeys(_In_ RegItemType type) {
 			throw RegistryHandlerException("Failed to allocate memory for registry keys list");
 		}
 
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
 			&result, sizeof(result),
 			&result, sizeof(result), &returned, nullptr)) {
 
@@ -506,7 +506,7 @@ RegValueList RegistryHandler::ListValues(_In_ RegItemType type) {
 	std::tuple<std::wstring, std::wstring> currentValue;
 	result.Type = type;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
 		&result, sizeof(result),
 		&result, sizeof(result), &returned, nullptr)) {
 		throw RegistryHandlerException("Failed to list registry values");
@@ -519,7 +519,7 @@ RegValueList RegistryHandler::ListValues(_In_ RegItemType type) {
 		catch (SafeMemoryException&) {
 			throw RegistryHandlerException("Failed to allocate memory for registry values list");
 		}
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_REGITEMS,
 			&result, sizeof(result),
 			&result, sizeof(result), &returned, nullptr)) {
 			SafeFree(result.Items);
@@ -547,5 +547,5 @@ RegValueList RegistryHandler::ListValues(_In_ RegItemType type) {
 */
 bool RegistryHandler::ClearRegItem(_In_ RegItemType type) {
 	DWORD returned;
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_CLEAR_REGITEMS, &type, sizeof(type), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_CLEAR_REGITEMS, &type, sizeof(type), nullptr, 0, &returned, nullptr);
 }

@@ -9,18 +9,23 @@ int main(int argc, char* argv[]) {
 	try {
 		NidhoggInterface nidhoggInterface = NidhoggInterface();
 
-		switch (argc) {
-			case 1:
-				nidhoggInterface.HandleCommands();
-				break;
-			case 3:
-				nidhoggInterface.HandleCommand(argv[1], argv[2]);
-				break;
-			default:
-				std::cerr << termcolor::underline << termcolor::red << "Invalid number of arguments!" << termcolor::reset << std::endl;
-				std::cerr << "\t" << argv[0] << std::endl;
-				std::cerr << "\t" << argv[0] <<" <command> <argument>" << std::endl;
-				return ERROR_INVALID_PARAMETER;
+		if (argc == 1) {
+			nidhoggInterface.HandleCommands();
+		}
+		else if (argc >= 3) {
+			std::string command = argv[2];
+			for (int i = 3; i < argc; i++) {
+				command += ' ';
+				command += argv[i];
+			}
+			nidhoggInterface.HandleCommand(argv[1], command);
+		}
+		else {
+			std::cerr << termcolor::underline << termcolor::red << "Invalid number of arguments!" << termcolor::reset << std::endl;
+			std::cerr << "\t" << argv[0] << std::endl;
+			std::cerr << "\t" << argv[0] << " <handler> \"<command> [arguments]\"" << std::endl;
+			std::cerr << "\t" << argv[0] << " <handler> <command> [arguments]" << std::endl;
+			return ERROR_INVALID_PARAMETER;
 		}
 	}
 	catch (const NidhoggInterfaceException& e) {

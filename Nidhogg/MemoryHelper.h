@@ -48,7 +48,7 @@ constexpr LONGLONG ONE_SECOND = -100ll * 10 * 1000;
 constexpr UCHAR SsdtSignature[] = { 0x4C, 0x8D, 0x15, 0xCC, 0xCC, 0xCC, 0xCC, 0x4C, 0x8D, 0x1D, 0xCC, 0xCC, 0xCC, 0xCC, 0xF7 };
 
 constexpr Pattern SsdtPattern = {
-	{WIN_1507, WIN_11_25H2},
+	{WIN_1507, WIN_11_26H2},
 	sizeof(SsdtSignature),
 	SsdtSignature,
 	0xCC,
@@ -57,7 +57,13 @@ constexpr Pattern SsdtPattern = {
 };
 
 _IRQL_requires_max_(APC_LEVEL)
-NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG alignment);
+NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG alignment,
+	_In_ bool writeAccess = false);
+
+_IRQL_requires_max_(APC_LEVEL)
+NTSTATUS CopyKernelBuffer(_Out_writes_bytes_(destinationSize) PVOID destination,
+	_In_ SIZE_T destinationSize, _In_reads_bytes_(sourceSize) const void* source,
+	_In_ SIZE_T sourceSize);
 
 _IRQL_requires_max_(APC_LEVEL)
 PVOID FindPattern(_In_ Pattern pattern, 
@@ -80,7 +86,7 @@ NTSTATUS CopyUnicodeString(_In_ const PEPROCESS& sourceProcess, _In_ PUNICODE_ST
 
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS WriteProcessMemory(_In_ PVOID sourceDataAddress, _In_ const PEPROCESS& targetProcess, _Inout_ PVOID targetAddress, 
-	_In_ SIZE_T dataSize, _In_ MODE mode, _In_ bool alignAddr = true);
+	_In_ SIZE_T dataSize, _In_ MODE mode, _In_ bool alignAddr = true, _In_ bool changeProtection = true);
 
 _IRQL_requires_max_(APC_LEVEL)
 PVOID GetModuleBase(_In_ PEPROCESS process, _In_ const wchar_t* moduleName);

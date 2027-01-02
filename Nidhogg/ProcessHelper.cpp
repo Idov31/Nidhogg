@@ -7,10 +7,10 @@
 *
 * Parameters:
 * @processName [WCHAR*]	  -- Process name to find.
-* @pid		   [ULONG*]	  -- Output found PID.
+* There are no output parameters.
 *
 * Returns:
-* @status	   [NTSTATUS] -- Whether successfully found or not.
+* @pid	   [ULONG] -- Found PID; failure raises an NTSTATUS exception.
 */
 _IRQL_requires_max_(APC_LEVEL)
 ULONG FindPidByName(_In_ const wchar_t* processName) {
@@ -19,9 +19,11 @@ ULONG FindPidByName(_In_ const wchar_t* processName) {
 	auto infoAllocator = MemoryAllocator<PSYSTEM_PROCESS_INFO>();
 	PSYSTEM_PROCESS_INFO info = NULL;
 	ULONG infoSize = 0;
+	UNICODE_STRING targetName{};
 
 	if (!processName || wcslen(processName) == 0)
 		ExRaiseStatus(STATUS_INVALID_PARAMETER);
+	RtlInitUnicodeString(&targetName, processName);
 
 	status = ZwQuerySystemInformation(SystemProcessInformation, NULL, 0, &infoSize);
 
@@ -42,13 +44,15 @@ ULONG FindPidByName(_In_ const wchar_t* processName) {
 	info = infoAllocator.Get();
 
 	// Iterating the processes information until our pid is found.
-	while (info->NextEntryOffset) {
+	for (;;) {
 		if (info->ImageName.Buffer && info->ImageName.Length > 0) {
-			if (_wcsicmp(info->ImageName.Buffer, processName) == 0) {
+			if (RtlEqualUnicodeString(&info->ImageName, &targetName, TRUE)) {
 				pid = HandleToULong(info->UniqueProcessId);
 				break;
 			}
 		}
+		if (!info->NextEntryOffset)
+			break;
 		info = reinterpret_cast<PSYSTEM_PROCESS_INFO>(reinterpret_cast<PUCHAR>(info) + info->NextEntryOffset);
 	}
 
@@ -92,6 +96,7 @@ ULONG GetProcessLockOffset() {
 		break;
 	case WIN_11_24H2:
 	case WIN_11_25H2:
+	case WIN_11_26H2:
 		processLockOffset = 0x1c8;
 		break;
 	default:

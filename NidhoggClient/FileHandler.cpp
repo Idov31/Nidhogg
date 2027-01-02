@@ -117,7 +117,7 @@ bool FileHandler::Protect(_In_ std::wstring filePath, _In_ bool protect) {
 	}
 	IoctlFileItem protectedFile = { parsedPath.data(), protect};
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_PROTECT_UNPROTECT_FILE,
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_PROTECT_UNPROTECT_FILE,
 		&protectedFile, sizeof(protectedFile),
 		nullptr, 0, &returned, nullptr))
 		return false;
@@ -150,7 +150,7 @@ std::vector<std::wstring> FileHandler::ListFiles(_In_ FileType type) {
 		}
 	};
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_FILES, nullptr, 0, &result, sizeof(result), &returned, nullptr))
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_FILES, nullptr, 0, &result, sizeof(result), &returned, nullptr))
 		throw FileHandlerException("Failed to get the protected files count.");
 
 	if (result.Count > 0) {
@@ -166,7 +166,7 @@ std::vector<std::wstring> FileHandler::ListFiles(_In_ FileType type) {
 
 		}
 
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_FILES, &result, sizeof(result), &result, sizeof(result), &returned,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_FILES, &result, sizeof(result), &result, sizeof(result), &returned,
 			nullptr)) {
 			CleanList();
 			throw FileHandlerException("Failed to get the protected files.");
@@ -192,6 +192,6 @@ std::vector<std::wstring> FileHandler::ListFiles(_In_ FileType type) {
 bool FileHandler::ClearFiles(_In_ FileType type) {
 	DWORD returned = 0;
 
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_CLEAR_PROTECTED_FILES,
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_CLEAR_PROTECTED_FILES,
 		&type, sizeof(type), nullptr, 0, &returned, nullptr);
 }

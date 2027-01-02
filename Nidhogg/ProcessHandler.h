@@ -76,10 +76,10 @@ public:
 	void ClearProcessList(_In_ ProcessType type);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListProtectedProcesses(_Inout_ IoctlProcessList* processList);
+	bool ListProtectedProcesses(_Inout_ IoctlProcessList* processList, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListHiddenProcesses(_Inout_ IoctlProcessList* processList);
+	bool ListHiddenProcesses(_Inout_ IoctlProcessList* processList, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(APC_LEVEL)
 	NTSTATUS ElevateProcess(_In_ ULONG pid);

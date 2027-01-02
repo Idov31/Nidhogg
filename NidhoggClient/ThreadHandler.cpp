@@ -106,7 +106,7 @@ void ThreadHandler::HandleCommand(_In_ std::string command) {
 		}
 		std::string threadType = params.at(0);
 
-		if (threadType.compare("protected") != 0) {
+		if (threadType.compare("protected") == 0) {
 			ClearThreads(ThreadType::Protected) ? std::cout << "All protected threads cleared" << std::endl :
 				std::cerr << "Failed to clear protected threads" << std::endl;
 		}
@@ -114,7 +114,7 @@ void ThreadHandler::HandleCommand(_In_ std::string command) {
 			ClearThreads(ThreadType::Hidden) ? std::cout << "All hidden threads cleared" << std::endl :
 				std::cerr << "Failed to clear hidden threads" << std::endl;
 		}
-		else if (threadType.compare("all") != 0) {
+		else if (threadType.compare("all") == 0) {
 			ClearThreads(ThreadType::All) ? std::cout << "All threads cleared" << std::endl :
 				std::cerr << "Failed to clear all threads" << std::endl;
 		}
@@ -161,7 +161,7 @@ bool ThreadHandler::CheckInput(_In_ const std::vector<std::string>& params) {
 bool ThreadHandler::Protect(_In_ DWORD tid, _In_ bool protect) {
 	DWORD returned;
 	IoctlThreadEntry protectedThread = { tid, protect };
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_PROTECT_UNPROTECT_THREAD, &protectedThread, sizeof(protectedThread),
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_PROTECT_UNPROTECT_THREAD, &protectedThread, sizeof(protectedThread),
 		nullptr, 0, &returned, nullptr);
 }
 
@@ -179,7 +179,7 @@ bool ThreadHandler::Protect(_In_ DWORD tid, _In_ bool protect) {
 bool ThreadHandler::Hide(_In_ DWORD tid, _In_ bool hide) {
 	DWORD returned;
 	IoctlThreadEntry hiddenThread = { tid, hide };
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_HIDE_UNHIDE_THREAD, &hiddenThread, sizeof(hiddenThread), nullptr, 0,
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_HIDE_UNHIDE_THREAD, &hiddenThread, sizeof(hiddenThread), nullptr, 0,
 		&returned, nullptr);
 }
 
@@ -199,7 +199,7 @@ std::vector<DWORD> ThreadHandler::ListThreads(_In_ ThreadType type) {
 	IoctlThreadList result{};
 	result.Type = type;
 
-	if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_THREADS, &result, sizeof(result), &result, sizeof(result), &returned,
+	if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_THREADS, &result, sizeof(result), &result, sizeof(result), &returned,
 		nullptr)) {
 		return tids;
 	}
@@ -211,7 +211,7 @@ std::vector<DWORD> ThreadHandler::ListThreads(_In_ ThreadType type) {
 		catch (const SafeMemoryException&) {
 			throw ThreadHandlerException("Failed to allocate thread list");
 		}
-		if (!DeviceIoControl(*hNidhogg.get(), IOCTL_LIST_THREADS, &result, sizeof(result), &result, sizeof(result), &returned,
+		if (!NidhoggDeviceControl(*hNidhogg.get(), IOCTL_LIST_THREADS, &result, sizeof(result), &result, sizeof(result), &returned,
 			nullptr)) {
 			SafeFree(result.Threads);
 			throw ThreadHandlerException("Failed to get thread list");
@@ -235,5 +235,5 @@ std::vector<DWORD> ThreadHandler::ListThreads(_In_ ThreadType type) {
  */
 bool ThreadHandler::ClearThreads(_In_ ThreadType type) {
 	DWORD returned;
-	return DeviceIoControl(*hNidhogg.get(), IOCTL_CLEAR_THREADS, &type, sizeof(type), nullptr, 0, &returned, nullptr);
+	return NidhoggDeviceControl(*hNidhogg.get(), IOCTL_CLEAR_THREADS, &type, sizeof(type), nullptr, 0, &returned, nullptr);
 }

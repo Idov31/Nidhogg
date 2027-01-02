@@ -8,8 +8,11 @@
 
 // Definitions.
 constexpr ULONG IMAGE_SCN_MEM_EXECUTE = 0x20000000;
+constexpr USHORT COFF_MACHINE_AMD64 = 0x8664;
 constexpr UINT32 MAX_OFFSET = 0xffffffff;
 constexpr SIZE_T COFF_FUNMAP_SIZE = 2048;
+constexpr SIZE_T MAX_NOF_FILE_SIZE = 64 * 1024 * 1024;
+constexpr SIZE_T MAX_NOF_SECTION_SIZE = 16 * 1024 * 1024;
 constexpr CHAR SYMBOL_DELIMITER[] = "$";
 constexpr CHAR IMPORT_FUNCTION_PREFIX[] = "__imp_";
 constexpr CHAR NTOSKRNL_SYMBOL[] = "ntoskrnl";

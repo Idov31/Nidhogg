@@ -54,9 +54,11 @@ NTSTATUS HookedNsiDispatch(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp
 class NetworkHandler {
 private:
 	bool callbackActivated;
+	PushLock hookLock;
 	HiddenPorts hiddenTcpPorts;
 	HiddenPorts hiddenUdpPorts;
 	PVOID originalNsiDispatchAddress;
+	PDRIVER_OBJECT hookedDriverObject;
 	RundownProtection rundown;
 
 	_IRQL_requires_max_(APC_LEVEL)
@@ -92,7 +94,10 @@ public:
 	void ClearHiddenPortsList(_In_ PortType portType);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts) const;
+	NTSTATUS StopHook();
+
+	_IRQL_requires_max_(APC_LEVEL)
+	bool ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts, _In_ KPROCESSOR_MODE outputMode = UserMode) const;
 
 	_IRQL_requires_max_(DISPATCH_LEVEL)
 	bool AcquireRundown();

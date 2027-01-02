@@ -17,7 +17,7 @@ If you want to know more, check out the [wiki](https://github.com/Idov31/Nidhogg
 ## Current Features
 
 > [!IMPORTANT]  
-> All the features have been fully tested up to Windows 11 25H2.
+> All the features have been fully tested up to Windows 11 26H2.
 > If you encounter a problem, please open an issue after checking there isn't already an open issue.
 
 - Process hiding and unhiding
@@ -53,6 +53,8 @@ If you want to know more, check out the [wiki](https://github.com/Idov31/Nidhogg
 - Credential Dumping
 - Port hiding and unhiding
 - Nidhogg Object File (NOF) for kernel-mode COFF execution
+- Kernel JavaScript execution
+- Initial operations support
 
 ## Reflective loading
 
@@ -72,21 +74,56 @@ Since version v2.0, Nidhogg has a new capability named "Nidhogg Object File" (NO
 
 - Windows kernel (ntoskrnl) API
 - Syscalls
-- Nidhogg's API (coming in v2.1)
+- Nidhogg's native API through exact `nidhogg$PascalCase` imports
 
 This feature is **not** compatible with Virtualization Based Security (VBS) as it violates both HVCI and kCFG.
 
-## Script Execution (DEPRECATED IN V2.0)
+The version 1 API is declared in [`NofApi.h`](Nidhogg/NofApi.h),
+[`NofApiResults.h`](Nidhogg/NofApiResults.h), and
+[`NofApiAdvanced.h`](Nidhogg/NofApiAdvanced.h). Define `NIDHOGG_NOF_PAYLOAD`
+when compiling a NOF payload so the imports use `__declspec(dllimport)`.
+Each request starts with `NofApiHeader { Size, Version }`; set `Size` to the
+request structure's size and `Version` to `NIDHOGG_NOF_API_VERSION`. Calls
+return `NTSTATUS` and run synchronously at `PASSIVE_LEVEL` during the existing
+`void go(void* parameter, SIZE_T parameterSize)` entry point. List calls and
+`DumpCredentials` use caller-owned buffers: call with zero capacity to obtain
+`Required` from `STATUS_BUFFER_TOO_SMALL`, allocate that many entries or bytes,
+then call again. A concurrent change can require a retry. The native API
+contains 32 operations and does not import `execNof`.
 
-Since version v1.0, Nidhogg can execute [NidhoggScripts](https://github.com/Idov31/NidhoggScript) - a tool that allows one to execute a couple of commands one after another, thus, creating playbooks for Nidhogg. To see how to write one check out the [wiki](https://github.com/Idov31/NidhoggScript/wiki).
+[`samples/nof_api_sample.c`](samples/nof_api_sample.c) shows a two-pass
+`nidhogg$ListProcesses` call. Compile a payload as an x64 COFF object using the
+WDK with `/GS-` and specify `go` as its NOF entry name. The sample's undefined
+import symbol is `__imp_nidhogg$ListProcesses`.
 
-Due to hard maintainability and the fact that it isn't a popular feature, it has been deprecated in version v2.0 and will be removed in the next major release. It will be replaced with another capability named "Nidhogg Object File" (NOF) for kernel-mode COFF execution, which will have access to Nidhogg's API.
+## Kernel JavaScript execution
 
-## Initial Operations (DEPRECATED IN V2.0)
+The x64 driver builds `mquickjs` as a static library in Release and Debug and exposes the
+`IOCTL_EXEC_SCRIPT` request on supported Windows 10 and Windows 11 versions. In the client, enter
+`script`, then use `run <file.js>` or `eval <source>`. For example,
+`eval JSON.stringify(Nidhogg.listProcesses({type: 0}))` lists protected process
+IDs. The `Nidhogg` object provides typed methods for the driver's existing
+operations; methods that list items return arrays or objects, while commands
+return `true` or throw a JavaScript exception.
+See [`samples/nidhogg_api_sample.js`](samples/nidhogg_api_sample.js) for a
+read-only script that lists hidden process IDs.
 
-Since version v1.0, Nidhogg can execute [NidhoggScripts](https://github.com/Idov31/NidhoggScript) as initial operations as well. Meaning, that if it spots the file `out.ndhg` in the root of the project directory (the same directory as the Python file) it will execute the file each time the driver is running.
+Scripts are limited to 64 KiB of source, a 256 KiB interpreter arena, a 4 KiB
+text response, and a two-second cooperative execution deadline. Only one script
+runs at a time. Use `JSON.stringify(...)` to display structured results. Kernel
+operations invoked from JavaScript require the same care as their corresponding
+client commands.
 
-Due to hard maintainability and the fact that it isn't a popular feature, it has been deprecated in version v2.0 and will be removed in the next major release. It will be replaced with another capability named "Nidhogg Object File" (NOF) for kernel-mode COFF execution, which will have access to Nidhogg's API.
+## Initial operations
+
+To run JavaScript when the driver starts, place a UTF-8 `initial.js` file in the
+repository root before building the x64 driver. The build embeds its
+contents in the driver; the file is not read from disk when the driver loads.
+An absent or empty file disables initial operations. The script runs once per
+normal or reflective load on supported Windows 10 and Windows 11 versions, after driver features
+are initialized. Failures are logged and do not prevent the driver from loading.
+The same source size, memory, and execution limits as `IOCTL_EXEC_SCRIPT` apply.
+The build step uses Python's standard library and requires `python` on `PATH`.
 
 ## PatchGuard triggering features
 
@@ -94,7 +131,7 @@ Due to hard maintainability and the fact that it isn't a popular feature, it has
 > The following features are known to trigger [PatchGuard](https://en.wikipedia.org/wiki/Kernel_Patch_Protection), you can still use them at your own risk.
 
 - Process hiding
-- File protecting
+- File protecting (only on the fallback NTFS create hook, not on the default configuration).
 - Driver hiding
 
 ## Basic Usage
@@ -112,13 +149,13 @@ NidhoggClient.exe process hide 3110
 
 ### Building the client
 
-To compile the client, you will need to have [Visual Studio 2022](https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=Community&rel=16) installed and then just build the project like any other Visual Studio project.
+To compile the client, you will need to have [Visual Studio 2026](https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=Community&channel=Stable&version=VS18&source=VSLandingPage&cid=2500&passive=false) installed and then just build the project like any other Visual Studio project.
 
 ### Building the driver
 
 To compile the project, you will need the following tools:
 
-- [Visual Studio 2022](https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=Community&rel=16)
+- [Visual Studio 2026](https://visualstudio.microsoft.com/thank-you-downloading-visual-studio/?sku=Community&channel=Stable&version=VS18&source=VSLandingPage&cid=2500&passive=false)
 - [Windows Driver Kit](https://docs.microsoft.com/en-us/windows-hardware/drivers/download-the-wdk)
 
 Clone the repository and build the project:
@@ -138,9 +175,20 @@ bcdedit /set testsigning on
 After rebooting, create a service and run the driver:
 
 ```cmd
-sc create nidhogg type= kernel binPath= C:\Path\To\Driver\Nidhogg.sys
-sc start nidhogg
+sc create Nidhogg type= filesys start= demand binPath= "C:\Path\To\Driver\Nidhogg.sys" group= "FSFilter Top" depend= FltMgr
 ```
+
+The driver creates its default filter instance registry values at startup, using altitude `403120` and the registry layout required by the Windows build.
+
+Load the driver and verify that Filter Manager has attached it:
+
+```cmd
+fltmc load Nidhogg
+fltmc filters
+fltmc instances Nidhogg
+```
+
+If Filter Manager startup fails, the driver logs the error and uses its NTFS create hook for file protection. Use `fltmc unload Nidhogg` to unload an active minifilter in the test VM.
 
 ### Debugging
 

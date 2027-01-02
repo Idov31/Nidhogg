@@ -3,6 +3,36 @@
 
 /*
 * Description:
+* CopyKernelBuffer copies kernel data within the current process without changing page protections.
+*
+* Parameters:
+* @destination [PVOID] -- Kernel destination buffer.
+* @destinationSize [SIZE_T] -- Destination capacity in bytes.
+* @source [const void*] -- Kernel source buffer.
+* @sourceSize [SIZE_T] -- Number of bytes to copy, bounded by destinationSize.
+*
+* Returns:
+* @status [NTSTATUS] -- Copy status; short copies report STATUS_PARTIAL_COPY.
+*/
+_IRQL_requires_max_(APC_LEVEL)
+NTSTATUS CopyKernelBuffer(_Out_writes_bytes_(destinationSize) PVOID destination,
+	_In_ SIZE_T destinationSize, _In_reads_bytes_(sourceSize) const void* source,
+	_In_ SIZE_T sourceSize) {
+	if (KeGetCurrentIrql() > APC_LEVEL || sourceSize > destinationSize)
+		return STATUS_INVALID_BUFFER_SIZE;
+	if (sourceSize == 0)
+		return STATUS_SUCCESS;
+	if (!source || !destination ||
+		!IsValidKmMemory(reinterpret_cast<ULONG64>(source)) ||
+		!IsValidKmMemory(reinterpret_cast<ULONG64>(destination)))
+		return STATUS_INVALID_ADDRESS;
+
+	return WriteProcessMemory(const_cast<void*>(source), PsGetCurrentProcess(), destination,
+		sourceSize, KernelMode, false, false);
+}
+
+/*
+* Description:
 * FindPatterns is responsible for finding one or more patterns in memory range.
 *
 * Parameters:
@@ -67,7 +97,7 @@ PVOID FindPattern(_In_ Pattern pattern,
 	if (pattern.Versions.MinVersion > WindowsBuildNumber ||
 		pattern.Versions.MaxVersion < WindowsBuildNumber)
 		return nullptr;
-	MemoryGuard guard(const_cast<PVOID>(base), static_cast<ULONG>(size), mode);
+	MemoryGuard guard(const_cast<PVOID>(base), static_cast<ULONG>(size), mode, IoReadAccess);
 
 	if (!guard.IsValid())
 		return nullptr;
@@ -163,19 +193,24 @@ NTSTATUS CopyUnicodeString(_In_ const PEPROCESS& sourceProcess, _In_ PUNICODE_ST
 * @address	   [PVOID]	  -- Address to probe.
 * @len		   [SIZE_T]   -- Structure size.
 * @alignment   [ULONG]    -- Address' required alignment.
+* @writeAccess [bool]     -- Probe writable memory when true; otherwise probe readable memory.
 *
 * Returns:
 * @status	   [NTSTATUS] -- NTSUCCESS if succeeded else failure code.
 */
 _IRQL_requires_max_(APC_LEVEL)
-NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG alignment) {
+NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG alignment,
+	_In_ bool writeAccess) {
 	NTSTATUS status = STATUS_SUCCESS;
 
 	if (!IsValidUmMemory(reinterpret_cast<ULONGLONG>(address)))
 		return STATUS_INVALID_ADDRESS;
 
 	__try {
-		ProbeForRead(address, len, alignment);
+		if (writeAccess)
+			ProbeForWrite(address, len, alignment);
+		else
+			ProbeForRead(address, len, alignment);
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		status = GetExceptionCode();
@@ -195,17 +230,46 @@ NTSTATUS ProbeAddress(_In_ const PVOID& address, _In_ SIZE_T len, _In_ ULONG ali
 * @dataSize			 [_In_ SIZE_T]			 -- Size of data to write.
 * @mode			     [_In_ MODE]			 -- Mode of the request (UserMode or KernelMode allowed).
 * @alignAddr		 [_In_ bool]			 -- Whether to align the address or not.
+* @changeProtection [_In_ bool] -- Change target protection; false copies only within the current process without changing permissions.
+* Without protection changes, mode describes the source; user destinations are probed for writing.
+* Callers must validate destination capacity before copying.
 *
 * Returns:
 * @status			 [NTSTATUS]				 -- Whether successfuly written or not.
 */
 _IRQL_requires_max_(APC_LEVEL)
 NTSTATUS WriteProcessMemory(_In_ PVOID sourceDataAddress, _In_ const PEPROCESS& targetProcess, _Inout_ PVOID targetAddress,
-	_In_ SIZE_T dataSize, _In_ MODE mode, _In_ bool alignAddr) {
+	_In_ SIZE_T dataSize, _In_ MODE mode, _In_ bool alignAddr, _In_ bool changeProtection) {
+	if (!changeProtection) {
+		if (KeGetCurrentIrql() > APC_LEVEL || targetProcess != PsGetCurrentProcess() ||
+			(mode != UserMode && mode != KernelMode))
+			return STATUS_INVALID_PARAMETER;
+		if (!dataSize)
+			return STATUS_SUCCESS;
+		if (!sourceDataAddress || !targetAddress ||
+			(mode == KernelMode && !IsValidKmMemory(reinterpret_cast<ULONG64>(sourceDataAddress))))
+			return STATUS_INVALID_ADDRESS;
+		NTSTATUS status = STATUS_SUCCESS;
+		if (mode == UserMode)
+			status = ProbeAddress(sourceDataAddress, dataSize, 1);
+		if (NT_SUCCESS(status) && !IsValidKmMemory(reinterpret_cast<ULONG64>(targetAddress)))
+			status = ProbeAddress(targetAddress, dataSize, 1, true);
+		if (!NT_SUCCESS(status))
+			return status;
+		__try {
+			SIZE_T copied = 0;
+			status = MmCopyVirtualMemory(targetProcess, sourceDataAddress, targetProcess,
+				targetAddress, dataSize, KernelMode, &copied);
+			return NT_SUCCESS(status) && copied != dataSize ? STATUS_PARTIAL_COPY : status;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return GetExceptionCode();
+		}
+	}
 	HANDLE hTargetProcess;
 	ULONG oldProtection;
 	SIZE_T patchLen;
-	SIZE_T bytesWritten;
+	SIZE_T bytesWritten = 0;
 	NTSTATUS status = STATUS_SUCCESS;
 	ULONG alignment = static_cast<ULONG>(alignAddr ? dataSize : 1);
 
@@ -249,9 +313,13 @@ NTSTATUS WriteProcessMemory(_In_ PVOID sourceDataAddress, _In_ const PEPROCESS& 
 
 	// Restoring permissions and cleaning up.
 	patchLen = dataSize;
-	status = ZwProtectVirtualMemory(hTargetProcess, &addressToProtect, &patchLen, oldProtection, &oldProtection);
+	NTSTATUS restoreStatus = ZwProtectVirtualMemory(hTargetProcess, &addressToProtect, &patchLen, oldProtection, &oldProtection);
 	ZwClose(hTargetProcess);
-	return status;
+	if (!NT_SUCCESS(status))
+		return status;
+	if (bytesWritten != dataSize)
+		return STATUS_PARTIAL_COPY;
+	return restoreStatus;
 }
 
 /*
