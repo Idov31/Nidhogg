@@ -21,6 +21,7 @@ struct HiddenThreadEntry {
 	ULONG Tid;
 	ULONG Pid;
 	PLIST_ENTRY OriginalEntry;
+	PETHREAD ThreadObject;
 };
 
 struct ThreadList {
@@ -33,9 +34,6 @@ class ThreadHandler {
 private:
 	ThreadList protectedThreads;
 	ThreadList hiddenThreads;
-
-	_IRQL_requires_max_(APC_LEVEL)
-	bool AddHiddenThread(_In_ HiddenThreadEntry thread);
 
 	_IRQL_requires_max_(APC_LEVEL)
 	ULONG GetThreadListEntryOffset() const;
