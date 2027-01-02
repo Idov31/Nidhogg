@@ -45,6 +45,14 @@ jobs:
           $wdkExit = (Start-Process -FilePath $wdkInstaller -ArgumentList '/features', 'OptionId.WindowsDriverKitComplete', '/quiet', '/norestart' -Wait -PassThru -WindowStyle Hidden).ExitCode
           if ($wdkExit -notin @(0, 3010)) { exit $wdkExit }
 
+      - name: Acquire WDK build tasks
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'wdk-10.0.28000.3231.nupkg'
+          $destination = Join-Path $env:RUNNER_TEMP 'wdk-10.0.28000.3231'
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/10.0.28000.3231/microsoft.windows.wdk.x64.10.0.28000.3231.nupkg' -OutFile $package
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($package, $destination)
+
       - name: Verify Windows SDK and WDK
         shell: pwsh
         run: |
@@ -53,19 +61,23 @@ jobs:
             'Include\10.0.28000.0\shared\sdkddkver.h',
             'Lib\10.0.28000.0\um\x64\gdi32.lib',
             'Include\10.0.28000.0\km\fltKernel.h',
-            'Lib\10.0.28000.0\km\x64\fltmgr.lib',
-            'build\10.0.28000.0\bin\Microsoft.DriverKit.Build.Tasks.18.0.dll')) {
+            'Lib\10.0.28000.0\km\x64\fltmgr.lib')) {
             if (-not (Test-Path (Join-Path $kitRoot $relativePath))) {
               throw "Missing Windows SDK/WDK 10.0.28000.0 component: $relativePath"
             }
+          }
+          $wdkRoot = Join-Path $env:RUNNER_TEMP 'wdk-10.0.28000.3231\c'
+          if (-not (Test-Path (Join-Path $wdkRoot 'build\10.0.28000.0\bin\Microsoft.DriverKit.Build.Tasks.18.0.dll'))) {
+            throw 'WDK NuGet package is missing the Visual Studio 2026 build tasks'
           }
 
       - name: Build solution
         shell: pwsh
         run: |
           $kitRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+          $wdkRoot = Join-Path $env:RUNNER_TEMP 'wdk-10.0.28000.3231\c'
           $errorLog = Join-Path $env:RUNNER_TEMP 'msbuild-errors.log'
-          msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false /p:WindowsTargetPlatformVersion=10.0.28000.0 "/p:WindowsSdkDir=$kitRoot\" "/flp:logfile=$errorLog;errorsonly"
+          msbuild Nidhogg.sln /t:Build /m /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 /p:SignMode=Off /p:DeployOnBuild=false /p:WindowsTargetPlatformVersion=10.0.28000.0 "/p:WindowsSdkDir=$kitRoot\" "/p:WDKContentRoot=$wdkRoot\" "/flp:logfile=$errorLog;errorsonly"
           $buildExit = $LASTEXITCODE
           if ($buildExit -ne 0) {
             Get-Content $errorLog -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object {
