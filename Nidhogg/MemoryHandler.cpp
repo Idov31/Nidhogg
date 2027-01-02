@@ -678,12 +678,14 @@ NTSTATUS MemoryHandler::RestoreModule(_In_ HiddenModuleEntry* moduleEntry) {
 		AddEntry<HiddenItemsList, HiddenModuleEntry>(&hiddenModules, moduleEntry);
 		return status;
 	}
-	status = RestorePebModule(targetProcess, moduleEntry);
-
-	if (!NT_SUCCESS(status)) {
-		ObDereferenceObject(targetProcess);
-		AddEntry<HiddenItemsList, HiddenModuleEntry>(&hiddenModules, moduleEntry);
-		return status;
+	if (!moduleEntry->PebRestored) {
+		status = RestorePebModule(targetProcess, moduleEntry);
+		if (!NT_SUCCESS(status)) {
+			ObDereferenceObject(targetProcess);
+			AddEntry<HiddenItemsList, HiddenModuleEntry>(&hiddenModules, moduleEntry);
+			return status;
+		}
+		moduleEntry->PebRestored = true;
 	}
 
 	if (NT_SUCCESS(status)) {
@@ -694,10 +696,14 @@ NTSTATUS MemoryHandler::RestoreModule(_In_ HiddenModuleEntry* moduleEntry) {
 			status = VadRestoreObject(targetProcess, moduleEntry->VadNode, nullptr,
 				moduleEntry->OriginalVadProtection);
 	}
+	ObDereferenceObject(targetProcess);
+	if (!NT_SUCCESS(status)) {
+		AddEntry<HiddenItemsList, HiddenModuleEntry>(&hiddenModules, moduleEntry);
+		return status;
+	}
 	FreeVirtualMemory(moduleEntry->ModuleName);
 	FreeVirtualMemory(moduleEntry->VadModuleName);
 
-	ObDereferenceObject(targetProcess);
 	FreeVirtualMemory(moduleEntry);
 	return status;
 }
@@ -1878,6 +1884,7 @@ bool MemoryHandler::AddHiddenModule(_Inout_ HiddenModuleEntry& item) {
 	entry->VadModuleName = item.VadModuleName;
 	entry->Pid = item.Pid;
 	entry->OriginalVadProtection = item.OriginalVadProtection;
+	entry->PebRestored = item.PebRestored;
 	entry->OriginalEntry = item.OriginalEntry;
 	entry->VadNode = item.VadNode;
 	entry->Links.HashLinks = item.Links.HashLinks;

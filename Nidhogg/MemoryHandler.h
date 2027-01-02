@@ -108,6 +108,7 @@ struct HiddenModuleEntry {
 	PMMVAD_SHORT VadNode;
 	wchar_t* VadModuleName;
 	ULONG OriginalVadProtection;
+	bool PebRestored;
 };
 
 struct HiddenDriverEntry {
