@@ -106,7 +106,7 @@ void ThreadHandler::HandleCommand(_In_ std::string command) {
 		}
 		std::string threadType = params.at(0);
 
-		if (threadType.compare("protected") != 0) {
+		if (threadType.compare("protected") == 0) {
 			ClearThreads(ThreadType::Protected) ? std::cout << "All protected threads cleared" << std::endl :
 				std::cerr << "Failed to clear protected threads" << std::endl;
 		}
@@ -114,7 +114,7 @@ void ThreadHandler::HandleCommand(_In_ std::string command) {
 			ClearThreads(ThreadType::Hidden) ? std::cout << "All hidden threads cleared" << std::endl :
 				std::cerr << "Failed to clear hidden threads" << std::endl;
 		}
-		else if (threadType.compare("all") != 0) {
+		else if (threadType.compare("all") == 0) {
 			ClearThreads(ThreadType::All) ? std::cout << "All threads cleared" << std::endl :
 				std::cerr << "Failed to clear all threads" << std::endl;
 		}

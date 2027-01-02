@@ -58,6 +58,7 @@ private:
 	HiddenPorts hiddenTcpPorts;
 	HiddenPorts hiddenUdpPorts;
 	PVOID originalNsiDispatchAddress;
+	PDRIVER_OBJECT hookedDriverObject;
 	RundownProtection rundown;
 
 	_IRQL_requires_max_(APC_LEVEL)

@@ -474,8 +474,9 @@ bool ProcessHandler::ListProtectedProcesses(_Inout_ IoctlProcessList* processLis
 		currentEntry = currentEntry->Flink;
 		ProtectedProcessEntry* item = CONTAINING_RECORD(currentEntry, ProtectedProcessEntry, Entry);
 
-		if (item)
-			processList->Processes[count] = item->Pid;
+		if (item && !NT_SUCCESS(WriteProcessMemory(&item->Pid, PsGetCurrentProcess(),
+			&processList->Processes[count], sizeof(item->Pid), KernelMode, false, false)))
+			return false;
 		count++;
 	}
 
@@ -521,8 +522,9 @@ bool ProcessHandler::ListHiddenProcesses(_Inout_ IoctlProcessList* processList, 
 		currentEntry = currentEntry->Flink;
 		HiddenProcessEntry* item = CONTAINING_RECORD(currentEntry, HiddenProcessEntry, Entry);
 
-		if (item)
-			processList->Processes[count] = item->Pid;
+		if (item && !NT_SUCCESS(WriteProcessMemory(&item->Pid, PsGetCurrentProcess(),
+			&processList->Processes[count], sizeof(item->Pid), KernelMode, false, false)))
+			return false;
 		count++;
 	}
 

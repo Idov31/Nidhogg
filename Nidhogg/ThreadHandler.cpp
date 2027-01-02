@@ -371,8 +371,9 @@ bool ThreadHandler::ListProtectedThreads(_Inout_ IoctlThreadList* threadList, _I
 		currentEntry = currentEntry->Flink;
 		ProtectedThreadEntry* item = CONTAINING_RECORD(currentEntry, ProtectedThreadEntry, Entry);
 
-		if (item)
-			threadList->Threads[count] = item->Tid;
+		if (item && !NT_SUCCESS(WriteProcessMemory(&item->Tid, PsGetCurrentProcess(),
+			&threadList->Threads[count], sizeof(item->Tid), KernelMode, false, false)))
+			return false;
 		count++;
 	}
 	threadList->Count = count;
@@ -416,8 +417,9 @@ bool ThreadHandler::ListHiddenThreads(_Inout_ IoctlThreadList* threadList, _In_ 
 		currentEntry = currentEntry->Flink;
 		HiddenThreadEntry* item = CONTAINING_RECORD(currentEntry, HiddenThreadEntry, Entry);
 
-		if (item)
-			threadList->Threads[count] = item->Tid;
+		if (item && !NT_SUCCESS(WriteProcessMemory(&item->Tid, PsGetCurrentProcess(),
+			&threadList->Threads[count], sizeof(item->Tid), KernelMode, false, false)))
+			return false;
 		count++;
 	}
 	threadList->Count = count;

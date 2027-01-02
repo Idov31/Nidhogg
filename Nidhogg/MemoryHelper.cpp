@@ -97,7 +97,7 @@ PVOID FindPattern(_In_ Pattern pattern,
 	if (pattern.Versions.MinVersion > WindowsBuildNumber ||
 		pattern.Versions.MaxVersion < WindowsBuildNumber)
 		return nullptr;
-	MemoryGuard guard(const_cast<PVOID>(base), static_cast<ULONG>(size), mode);
+	MemoryGuard guard(const_cast<PVOID>(base), static_cast<ULONG>(size), mode, IoReadAccess);
 
 	if (!guard.IsValid())
 		return nullptr;

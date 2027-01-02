@@ -39,6 +39,7 @@ struct FilesList {
 struct NtfsCallback {
 	PVOID Address;
 	bool Activated;
+	PDRIVER_OBJECT DriverObject;
 };
 
 class FileHandler {

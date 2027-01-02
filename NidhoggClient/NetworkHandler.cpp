@@ -120,7 +120,7 @@ void NetworkHandler::HandleCommand(_In_ std::string command) {
 			}
 			return;
 		}
-		else if (portType.compare("all") != 0) {
+		else if (portType.compare("all") == 0) {
 			if (ClearHiddenPorts(PortType::All)) {
 				std::cout << "All hidden ports cleared." << std::endl;
 			}
@@ -160,7 +160,14 @@ bool NetworkHandler::CheckInput(_In_ const std::vector<std::string>& params) {
 		std::cerr << "Invalid port number" << std::endl;
 		return false;
 	}
-	USHORT portNumber = static_cast<USHORT>(atoi(params.at(0).c_str()));
+	unsigned long portNumber = 0;
+	try {
+		portNumber = std::stoul(params.at(0));
+	}
+	catch (const std::exception&) {
+		std::cerr << "Invalid port number" << std::endl;
+		return false;
+	}
 
 	if (portNumber == 0 || portNumber > 65535) {
 		std::cerr << "Port number must be between 1 and 65535" << std::endl;

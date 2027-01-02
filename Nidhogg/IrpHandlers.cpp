@@ -5,6 +5,37 @@
 #endif
 
 /*
+* Description: GetRequestStringLength bounds and probes a nested request string.
+* Parameters: @source -- String pointer; @limit -- Maximum characters including the terminator;
+* @mode -- Pointer provenance; @length -- Result excluding the terminator.
+* Returns: NTSTATUS indicating whether a terminated string was found.
+*/
+template<typename Char>
+static NTSTATUS GetRequestStringLength(const Char* source, SIZE_T limit,
+	KPROCESSOR_MODE mode, SIZE_T* length) {
+	if (!source || !length || !limit)
+		return STATUS_INVALID_PARAMETER;
+	*length = 0;
+	for (SIZE_T i = 0; i < limit; ++i) {
+		if (mode == UserMode) {
+			NTSTATUS status = ProbeAddress(source + i, sizeof(Char), alignof(Char));
+			if (!NT_SUCCESS(status))
+				return status;
+		}
+		__try {
+			if (!source[i]) {
+				*length = i;
+				return STATUS_SUCCESS;
+			}
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) {
+			return GetExceptionCode();
+		}
+	}
+	return STATUS_INVALID_PARAMETER;
+}
+
+/*
 * Description:
 * NidhoggDeviceControl is responsible for handling IOCTLs and returning output to the user via IRPs.
 * IOCTL callers share command validation and execution with the filter port dispatcher.
@@ -418,13 +449,9 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 			break;
 		}
 		SIZE_T filePathLen = 0;
-		__try {
-			filePathLen = wcsnlen_s(data->FilePath, MAX_PATH);
-		}
-		__except (EXCEPTION_EXECUTE_HANDLER) {
-			status = GetExceptionCode();
+		status = GetRequestStringLength(data->FilePath, MAX_PATH, outputMode, &filePathLen);
+		if (!NT_SUCCESS(status))
 			break;
-		}
 
 		if (filePathLen == 0 || filePathLen >= MAX_PATH) {
 			NidhoggLogger.Warning(DRIVER_PREFIX "File path is too long.\n");
@@ -541,7 +568,8 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		}
 		auto data = static_cast<IoctlRegItem*>(buffer);
 		regItem.Type = data->Type;
-		SIZE_T keyLen = wcslen(data->KeyPath);
+		SIZE_T keyLen = wcsnlen_s(data->KeyPath, REG_KEY_LEN);
+		if (keyLen == REG_KEY_LEN) { status = STATUS_INVALID_PARAMETER; break; }
 
 		if (!NidhoggRegistryHandler->IsValidKey(data->KeyPath)) {
 			NidhoggLogger.Warning(DRIVER_PREFIX "Key is invalid.\n");
@@ -557,7 +585,8 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		}
 
 		if (regItem.Type == RegItemType::ProtectedValue || regItem.Type == RegItemType::HiddenValue) {
-			SIZE_T valueLen = wcslen(data->ValueName);
+			SIZE_T valueLen = wcsnlen_s(data->ValueName, REG_VALUE_LEN);
+			if (valueLen == REG_VALUE_LEN) { status = STATUS_INVALID_PARAMETER; break; }
 
 			if (!NidhoggRegistryHandler->IsValidValue(data->ValueName)) {
 				NidhoggLogger.Warning(DRIVER_PREFIX "Value is invalid.\n");
@@ -600,7 +629,8 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		}
 		auto data = static_cast<IoctlRegItem*>(buffer);
 		regItem.Type = data->Type;
-		SIZE_T keyLen = wcslen(data->KeyPath);
+		SIZE_T keyLen = wcsnlen_s(data->KeyPath, REG_KEY_LEN);
+		if (keyLen == REG_KEY_LEN) { status = STATUS_INVALID_PARAMETER; break; }
 
 		if (!NidhoggRegistryHandler->IsValidKey(data->KeyPath)) {
 			NidhoggLogger.Warning(DRIVER_PREFIX "Key is invalid.\n");
@@ -616,7 +646,8 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		}
 
 		if (regItem.Type == RegItemType::ProtectedValue || regItem.Type == RegItemType::HiddenValue) {
-			SIZE_T valueLen = wcslen(data->ValueName);
+			SIZE_T valueLen = wcsnlen_s(data->ValueName, REG_VALUE_LEN);
+			if (valueLen == REG_VALUE_LEN) { status = STATUS_INVALID_PARAMETER; break; }
 
 			if (!NidhoggRegistryHandler->IsValidValue(data->ValueName)) {
 				NidhoggLogger.Warning(DRIVER_PREFIX "Value is invalid.\n");
@@ -710,21 +741,29 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		auto data = static_cast<IoctlPatchedModule*>(buffer);
 		patchedModule.Pid = data->Pid;
 		patchedModule.PatchLength = data->PatchLength;
-		SIZE_T strSize = strlen(data->FunctionName);
+		SIZE_T functionLength = 0;
+		status = GetRequestStringLength(data->FunctionName, MAX_PATH_COPY, outputMode, &functionLength);
+		if (!NT_SUCCESS(status)) break;
+		SIZE_T strSize = functionLength + 1;
 
 		MemoryAllocator<CHAR*> functionName(strSize);
 		status = functionName.CopyData(data->FunctionName, strSize);
 
 		if (!NT_SUCCESS(status))
 			break;
+		if (functionName.Get()[functionLength] != '\0') { status = STATUS_INVALID_PARAMETER; break; }
 		patchedModule.FunctionName = functionName.Get();
 
-		strSize = wcslen(data->ModuleName) * sizeof(WCHAR);
+		SIZE_T moduleLength = 0;
+		status = GetRequestStringLength(data->ModuleName, MAX_PATH_COPY, outputMode, &moduleLength);
+		if (!NT_SUCCESS(status)) break;
+		strSize = (moduleLength + 1) * sizeof(WCHAR);
 		MemoryAllocator<WCHAR*> moduleName(strSize);
 		status = moduleName.CopyData(data->ModuleName, strSize);
 
 		if (!NT_SUCCESS(status))
 			break;
+		if (moduleName.Get()[moduleLength] != L'\0') { status = STATUS_INVALID_PARAMETER; break; }
 		patchedModule.ModuleName = moduleName.Get();
 
 		MemoryAllocator<PVOID> patch(data->PatchLength);
@@ -769,13 +808,17 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		auto data = static_cast<IoctlHiddenModuleInfo*>(buffer);
 		hiddenModule.Hide = data->Hide;
 		hiddenModule.Pid = data->Pid;
-		SIZE_T moduleNameSize = (wcslen(data->ModuleName) + 1) * sizeof(WCHAR);
+		SIZE_T moduleNameLength = 0;
+		status = GetRequestStringLength(data->ModuleName, MAX_PATH_COPY, outputMode, &moduleNameLength);
+		if (!NT_SUCCESS(status)) break;
+		SIZE_T moduleNameSize = (moduleNameLength + 1) * sizeof(WCHAR);
 
 		MemoryAllocator<WCHAR*> moduleName(moduleNameSize);
 		status = moduleName.CopyData(data->ModuleName, moduleNameSize);
 
 		if (!NT_SUCCESS(status))
 			break;
+		if (moduleName.Get()[moduleNameLength] != L'\0') { status = STATUS_INVALID_PARAMETER; break; }
 		hiddenModule.ModuleName = moduleName.Get();
 
 		if (!IsValidPid(hiddenModule.Pid)) {
@@ -812,7 +855,10 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 			break;
 		}
 		auto data = static_cast<IoctlHiddenDriverInfo*>(buffer);
-		SIZE_T driverNameSize = (wcslen(data->DriverName) + 1) * sizeof(WCHAR);
+		SIZE_T driverNameLength = 0;
+		status = GetRequestStringLength(data->DriverName, MAX_PATH_COPY, outputMode, &driverNameLength);
+		if (!NT_SUCCESS(status)) break;
+		SIZE_T driverNameSize = (driverNameLength + 1) * sizeof(WCHAR);
 
 		MemoryAllocator<WCHAR*> driverName(driverNameSize);
 		status = driverName.CopyData(data->DriverName, driverNameSize);
@@ -821,6 +867,7 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 			NidhoggLogger.Warning(DRIVER_PREFIX "Buffer is invalid.\n");
 			break;
 		}
+		if (driverName.Get()[driverNameLength] != L'\0') { status = STATUS_INVALID_PARAMETER; break; }
 
 		if (data->Hide) {
 			status = NidhoggMemoryHandler->HideDriver(driverName.Get());
@@ -878,8 +925,10 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		shellcodeInfo.Shellcode = shellcode.Get();
 
 		// Copy parameters
+		MemoryAllocator<PVOID> parameter1(shellcodeInfo.Parameter1Size);
+		MemoryAllocator<PVOID> parameter2(shellcodeInfo.Parameter2Size);
+		MemoryAllocator<PVOID> parameter3(shellcodeInfo.Parameter3Size);
 		if (shellcodeInfo.Parameter1Size > 0) {
-			MemoryAllocator<PVOID> parameter1(shellcodeInfo.Parameter1Size);
 			status = parameter1.CopyData(data->Parameter1, shellcodeInfo.Parameter1Size);
 
 			if (!NT_SUCCESS(status))
@@ -888,7 +937,6 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		}
 
 		if (shellcodeInfo.Parameter2Size > 0) {
-			MemoryAllocator<PVOID> parameter2(shellcodeInfo.Parameter2Size);
 			status = parameter2.CopyData(data->Parameter2, shellcodeInfo.Parameter2Size);
 
 			if (!NT_SUCCESS(status))
@@ -897,7 +945,6 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		}
 
 		if (shellcodeInfo.Parameter3Size > 0) {
-			MemoryAllocator<PVOID> parameter3(shellcodeInfo.Parameter3Size);
 			status = parameter3.CopyData(data->Parameter3, shellcodeInfo.Parameter3Size);
 
 			if (!NT_SUCCESS(status))
@@ -946,9 +993,9 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 		auto data = static_cast<IoctlDllInfo*>(buffer);
 		dllInfo.Pid = data->Pid;
 		dllInfo.Type = data->Type;
-		SIZE_T dllPathSize = strlen(data->DllPath);
+		SIZE_T dllPathSize = strnlen_s(data->DllPath, MAX_PATH_COPY);
 
-		if (dllPathSize > MAX_PATH) {
+		if (dllPathSize >= MAX_PATH_COPY) {
 			status = STATUS_INVALID_BUFFER_SIZE;
 			break;
 		}
@@ -1187,15 +1234,13 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 			status = NidhoggMemoryHandler->DumpCredentials(data);
 		}
 		else if (outputSize == sizeof(IoctlCredentialsSize)) {
-			auto data = static_cast<PVOID*>(buffer);
-
-			if (!data) {
+			if (inputSize != sizeof(IoctlCredentialsSizeRequest)) {
 				status = STATUS_INVALID_PARAMETER;
 				break;
 			}
-			PVOID credentialsSizeAddress = *data;
-			IoctlCredentialsSize* credentialsSize = static_cast<IoctlCredentialsSize*>(credentialsSizeAddress);
-			SIZE_T credentialsCapacity = 1;
+			auto data = static_cast<IoctlCredentialsSizeRequest*>(buffer);
+			IoctlCredentialsSize* credentialsSize = data->Items;
+			SIZE_T credentialsCapacity = data->Capacity;
 			if (outputMode == KernelMode) {
 				ULONG_PTR start = reinterpret_cast<ULONG_PTR>(buffer);
 				ULONG_PTR address = reinterpret_cast<ULONG_PTR>(credentialsSize);
@@ -1203,7 +1248,10 @@ NTSTATUS NidhoggDispatchCommand(PDEVICE_OBJECT deviceObject, ULONG code, PVOID b
 					status = STATUS_INVALID_BUFFER_SIZE;
 					break;
 				}
-				credentialsCapacity = (capacity - (address - start)) / sizeof(IoctlCredentialsSize);
+				if (credentialsCapacity > (capacity - (address - start)) / sizeof(IoctlCredentialsSize)) {
+					status = STATUS_INVALID_BUFFER_SIZE;
+					break;
+				}
 			}
 			status = NidhoggMemoryHandler->GetCredentialsSize(credentialsSize, outputMode,
 				credentialsCapacity);

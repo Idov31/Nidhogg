@@ -128,7 +128,8 @@ NTSTATUS PreparePortPayload(ULONG code, PVOID payload, ULONG inputLength,
 	case IOCTL_DUMP_CREDENTIALS: {
 		if (outputLength == sizeof(IoctlCredentialsInfoSize)) return STATUS_SUCCESS;
 		if (outputLength == sizeof(IoctlCredentialsSize)) {
-			if (payloadLength < 2 * sizeof(SIZE_T)) return STATUS_INVALID_BUFFER_SIZE;
+			if (inputLength != sizeof(IoctlCredentialsSizeRequest) ||
+				payloadLength < sizeof(IoctlCredentialsSizeRequest)) return STATUS_INVALID_BUFFER_SIZE;
 			const SIZE_T count = *reinterpret_cast<SIZE_T*>(base + sizeof(PVOID));
 			if (count == 0) return STATUS_INVALID_PARAMETER;
 			return PortArray(*static_cast<IoctlCredentialsSize**>(payload), base,

@@ -213,6 +213,11 @@ struct IoctlCredentialsSize {
 	ULONG EncryptedHashAllocSize;
 };
 
+struct IoctlCredentialsSizeRequest {
+	IoctlCredentialsSize* Items;
+	SIZE_T Capacity;
+};
+
 struct IoctlCredentialsInfoSize {
 	SIZE_T CredentialsCount;
 	SIZE_T DesKeySize;

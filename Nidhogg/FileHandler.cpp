@@ -2,6 +2,18 @@
 #include "FileHandler.h"
 
 /*
+* Description: Read a caller-owned path pointer under exception handling.
+* Parameters: @source -- Pointer array entry; @value -- Captured path pointer.
+* Returns: NTSTATUS for the guarded read.
+*/
+static NTSTATUS ReadFileListPointer(WCHAR** source, WCHAR** value) {
+	if (!source || !value) return STATUS_INVALID_PARAMETER;
+	__try { *value = *source; }
+	__except (EXCEPTION_EXECUTE_HANDLER) { return GetExceptionCode(); }
+	return STATUS_SUCCESS;
+}
+
+/*
 * Description:
 * FileHandler initializes the protected-file list and NTFS hook state.
 *
@@ -186,6 +198,11 @@ NTSTATUS HookedNtfsIrpCreate(_Inout_ PDEVICE_OBJECT DeviceObject, _Inout_ PIRP I
 		NidhoggFileHandler->ReleaseRundown();
 		return STATUS_DELETE_PENDING;
 	}
+	if (KeGetCurrentIrql() != PASSIVE_LEVEL) {
+		NTSTATUS status = originalFunction(DeviceObject, Irp);
+		NidhoggFileHandler->ReleaseRundown();
+		return status;
+	}
 
 	do {
 		// Validating the file object.
@@ -283,8 +300,8 @@ NTSTATUS FileHandler::InstallNtfsHook(_In_ ULONG irpMjFunction) {
 		reinterpret_cast<LONG64*>(&ntfsDriverObject->MajorFunction[irpMjFunction]),
 		functionAddress));
 	callbacks[irpMjFunction].Activated = true;
+	callbacks[irpMjFunction].DriverObject = ntfsDriverObject;
 
-	ObDereferenceObject(ntfsDriverObject);
 	return status;
 }
 
@@ -300,7 +317,6 @@ NTSTATUS FileHandler::InstallNtfsHook(_In_ ULONG irpMjFunction) {
 */
 _IRQL_requires_max_(PASSIVE_LEVEL)
 NTSTATUS FileHandler::UninstallNtfsHook(_In_ ULONG irpMjFunction) {
-	UNICODE_STRING ntfsName;
 	PDRIVER_OBJECT ntfsDriverObject = NULL;
 	LONG64 functionAddress = 0;
 	NTSTATUS status = STATUS_SUCCESS;
@@ -308,13 +324,9 @@ NTSTATUS FileHandler::UninstallNtfsHook(_In_ ULONG irpMjFunction) {
 	if (!callbacks[irpMjFunction].Activated)
 		return STATUS_ABANDONED;
 
-	RtlInitUnicodeString(&ntfsName, NTFS_DRIVER_PATH);
-
-	status = ObReferenceObjectByName(&ntfsName, OBJ_CASE_INSENSITIVE, NULL, 0, *IoDriverObjectType, KernelMode, NULL, 
-		reinterpret_cast<PVOID*>(&ntfsDriverObject));
-
-	if (!NT_SUCCESS(status))
-		return status;
+	ntfsDriverObject = callbacks[irpMjFunction].DriverObject;
+	if (!ntfsDriverObject)
+		return STATUS_INVALID_DEVICE_STATE;
 
 	switch (irpMjFunction) {
 		case IRP_MJ_CREATE: {
@@ -326,13 +338,13 @@ NTSTATUS FileHandler::UninstallNtfsHook(_In_ ULONG irpMjFunction) {
 	}
 
 	if (!NT_SUCCESS(status)) {
-		ObDereferenceObject(ntfsDriverObject);
 		return status;
 	}
 	InterlockedExchange64(reinterpret_cast<LONG64*>(&ntfsDriverObject->MajorFunction[irpMjFunction]), functionAddress);
+	rundown.Complete();
 	this->callbacks[irpMjFunction].Address = nullptr;
 	this->callbacks[irpMjFunction].Activated = false;
-	rundown.Complete();
+	this->callbacks[irpMjFunction].DriverObject = nullptr;
 
 	ObDereferenceObject(ntfsDriverObject);
 	return status;
@@ -355,7 +367,7 @@ _IRQL_requires_max_(APC_LEVEL)
 bool FileHandler::FindFile(_In_ WCHAR* path, _In_ FileType type, _In_ bool exact) const {
 	// Due to invalild memory access exceptions, we need to ensure the path is valid at least for reading one byte.
 	// Invalid path won't have even a single byte readable.
-	MemoryGuard guard(path, static_cast<ULONG>(sizeof(WCHAR)), KernelMode);
+	MemoryGuard guard(path, static_cast<ULONG>(sizeof(WCHAR)), KernelMode, IoReadAccess);
 
 	if (!guard.IsValid() || !IsValidPath(path))
 		return false;
@@ -561,7 +573,6 @@ bool FileHandler::ListProtectedFiles(_Inout_ IoctlFileList* filesList, _In_ KPRO
 	PLIST_ENTRY currentEntry = nullptr;
 	SIZE_T index = 0;
 	FileItem* item = nullptr;
-	errno_t err = 0;
 	MemoryGuard fileGuard = MemoryGuard();
 	AutoLock locker(protectedFiles.Lock);
 
@@ -584,13 +595,19 @@ bool FileHandler::ListProtectedFiles(_Inout_ IoctlFileList* filesList, _In_ KPRO
 		item = CONTAINING_RECORD(currentEntry, FileItem, Entry);
 
 		if (item) {
-			if (!fileGuard.GuardMemory(filesList->Files[index], static_cast<ULONG>(sizeof(WCHAR) * MAX_PATH), 
+			WCHAR* destination = nullptr;
+			if (!NT_SUCCESS(ReadFileListPointer(&filesList->Files[index], &destination)))
+				return false;
+			if (!fileGuard.GuardMemory(destination, static_cast<ULONG>(sizeof(WCHAR) * MAX_PATH),
 				outputMode))
 				return false;
-			err = wcscpy_s(filesList->Files[index], MAX_PATH, item->FilePath);
+			SIZE_T pathLength = wcsnlen_s(item->FilePath, MAX_PATH);
+			if (pathLength >= MAX_PATH) return false;
+			NTSTATUS status = WriteProcessMemory(item->FilePath, PsGetCurrentProcess(), destination,
+				(pathLength + 1) * sizeof(WCHAR), KernelMode, false, false);
 			fileGuard.UnguardMemory();
 
-			if (err != 0)
+			if (!NT_SUCCESS(status))
 				return false;
 		}
 		index++;

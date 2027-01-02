@@ -608,14 +608,15 @@ NTSTATUS AntiAnalysisHandler::ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlC
 
 		if (callbacks) {
 			if (callbacks->Callbacks) {
-				callbacks->Callbacks[callbacksIndex].CallbackAddress = currentCallback->Function;
-				callbacks->Callbacks[callbacksIndex].Context = currentCallback->Context;
+				CmCallback output{};
+				output.CallbackAddress = currentCallback->Function;
+				output.Context = currentCallback->Context;
 
 				__try {
-					driverName = MatchCallback(reinterpret_cast<PVOID>(callbacks->Callbacks[callbacksIndex].CallbackAddress));
+					driverName = MatchCallback(reinterpret_cast<PVOID>(output.CallbackAddress));
 
 					if (driverName) {
-						err = strcpy_s(callbacks->Callbacks[callbacksIndex].DriverName, driverName);
+						err = strcpy_s(output.DriverName, driverName);
 						FreeVirtualMemory(driverName);
 
 						if (err != 0) {
@@ -628,6 +629,9 @@ NTSTATUS AntiAnalysisHandler::ListAndReplaceRegistryCallbacks(_Inout_opt_ IoctlC
 					status = GetExceptionCode();
 					break;
 				}
+				status = WriteProcessMemory(&output, PsGetCurrentProcess(),
+					&callbacks->Callbacks[callbacksIndex], sizeof(output), KernelMode, false, false);
+				if (!NT_SUCCESS(status)) break;
 			}
 			callbacksIndex++;
 		}
@@ -818,22 +822,26 @@ NTSTATUS AntiAnalysisHandler::ListAndReplacePsNotifyRoutines(_Inout_ IoctlCallba
 		}
 
 		if (!replacedFunction && callbacks->Callbacks) {
-			callbacks->Callbacks[i].CallbackAddress = currentRoutine->RoutineAddress;
+			PsRoutine output{};
+			output.CallbackAddress = currentRoutine->RoutineAddress;
 
 			__try {
-				driverName = MatchCallback(reinterpret_cast<PVOID>(callbacks->Callbacks[i].CallbackAddress));
+				driverName = MatchCallback(reinterpret_cast<PVOID>(output.CallbackAddress));
 			}
 			__except (EXCEPTION_EXECUTE_HANDLER) {
 				status = GetExceptionCode();
 				break;
 			}
-			err = strcpy_s(callbacks->Callbacks[i].DriverName, driverName);
+			err = strcpy_s(output.DriverName, driverName);
 			FreeVirtualMemory(driverName);
 
 			if (err != 0) {
 				status = STATUS_ABANDONED;
 				break;
 			}
+			status = WriteProcessMemory(&output, PsGetCurrentProcess(),
+				&callbacks->Callbacks[i], sizeof(output), KernelMode, false, false);
+			if (!NT_SUCCESS(status)) break;
 		}
 	}
 
@@ -859,7 +867,8 @@ NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallba
 	errno_t err = 0;
 	ULONG index = 0;
 
-	auto CopyDriverName = [&](_In_ POB_CALLBACK_ENTRY currentObjectCallback, _In_ bool isPreCallback) {
+	auto CopyDriverName = [&](_In_ POB_CALLBACK_ENTRY currentObjectCallback,
+		_In_ bool isPreCallback, _Inout_ ObCallback& output) {
 		__try {
 			if (isPreCallback)
 				driverName = MatchCallback(currentObjectCallback->PreOperation);
@@ -870,7 +879,7 @@ NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallba
 			status = GetExceptionCode();
 			return status;
 		}
-		err = strcpy_s(callbacks->Callbacks[index].DriverName, driverName);
+		err = strcpy_s(output.DriverName, driverName);
 		FreeVirtualMemory(driverName);
 
 		if (err != 0)
@@ -894,16 +903,16 @@ NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallba
 		return status;
 
 	ExAcquirePushLockExclusive(reinterpret_cast<PULONG_PTR>(&objectType->TypeLock));
-	POB_CALLBACK_ENTRY currentObjectCallback = reinterpret_cast<POB_CALLBACK_ENTRY>(&objectType->CallbackList);
+	POB_CALLBACK_ENTRY currentObjectCallback = reinterpret_cast<POB_CALLBACK_ENTRY>(objectType->CallbackList.Flink);
 
 	if (callbacks->Count == 0) {
-		do {
+		while (static_cast<PVOID>(currentObjectCallback) != static_cast<PVOID>(&objectType->CallbackList)) {
 			if (currentObjectCallback->Enabled) {
 				if (currentObjectCallback->PostOperation || currentObjectCallback->PreOperation)
 					callbacks->Count++;
 			}
 			currentObjectCallback = reinterpret_cast<POB_CALLBACK_ENTRY>(currentObjectCallback->CallbackList.Flink);
-		} while (static_cast<PVOID>(currentObjectCallback) != static_cast<PVOID>(&objectType->CallbackList));
+		}
 	}
 	else {
 		MemoryGuard guard(callbacks->Callbacks, static_cast<ULONG>(callbacks->Count * sizeof(ObCallback)), outputMode);
@@ -912,27 +921,31 @@ NTSTATUS AntiAnalysisHandler::ListObCallbacks(_Inout_ IoctlCallbackList<ObCallba
 			ExReleasePushLockExclusive(reinterpret_cast<PULONG_PTR>(&objectType->TypeLock));
 			return STATUS_INSUFFICIENT_RESOURCES;
 		}
-		do {
+		while (index != callbacks->Count &&
+			static_cast<PVOID>(currentObjectCallback) != static_cast<PVOID>(&objectType->CallbackList)) {
 			if (currentObjectCallback->Enabled) {
+				ObCallback output{};
 				if (currentObjectCallback->PostOperation) {
-					status = CopyDriverName(currentObjectCallback, false);
+					status = CopyDriverName(currentObjectCallback, false, output);
 
 					if (!NT_SUCCESS(status))
 						break;
-					callbacks->Callbacks[index].PostOperation = currentObjectCallback->PostOperation;
+					output.PostOperation = currentObjectCallback->PostOperation;
 				}
 				if (currentObjectCallback->PreOperation) {
-					status = CopyDriverName(currentObjectCallback, true);
+					status = CopyDriverName(currentObjectCallback, true, output);
 
 					if (!NT_SUCCESS(status))
 						break;
-					callbacks->Callbacks[index].PreOperation = currentObjectCallback->PreOperation;
+					output.PreOperation = currentObjectCallback->PreOperation;
 				}
+				status = WriteProcessMemory(&output, PsGetCurrentProcess(),
+					&callbacks->Callbacks[index], sizeof(output), KernelMode, false, false);
+				if (!NT_SUCCESS(status)) break;
 				index++;
 			}
 			currentObjectCallback = reinterpret_cast<POB_CALLBACK_ENTRY>(currentObjectCallback->CallbackList.Flink);
-		} while (index != callbacks->Count &&
-			static_cast<PVOID>(currentObjectCallback) != static_cast<PVOID>(&objectType->CallbackList));
+		}
 	}
 
 	ExReleasePushLockExclusive(reinterpret_cast<PULONG_PTR>(&objectType->TypeLock));

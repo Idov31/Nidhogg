@@ -15,6 +15,7 @@ _IRQL_requires_max_(APC_LEVEL)
 NetworkHandler::NetworkHandler() {
 	callbackActivated = false;
 	originalNsiDispatchAddress = NULL;
+	hookedDriverObject = nullptr;
 	hookLock.Init();
 
 	if (!InitializeList(&hiddenTcpPorts))
@@ -68,8 +69,13 @@ NTSTATUS NetworkHandler::InstallNsiHook(_In_ bool remove) {
 	PDRIVER_OBJECT driverObject = nullptr;
 	NTSTATUS status = STATUS_SUCCESS;
 
-	RtlInitUnicodeString(&driverName, NSI_DRIVER_NAME);
-	status = ObReferenceObjectByName(&driverName, 
+	if (remove) {
+		if (!hookedDriverObject) return STATUS_INVALID_DEVICE_STATE;
+		driverObject = hookedDriverObject;
+	}
+	else {
+		RtlInitUnicodeString(&driverName, NSI_DRIVER_NAME);
+		status = ObReferenceObjectByName(&driverName,
 		OBJ_CASE_INSENSITIVE, 
 		NULL, 
 		0, 
@@ -77,25 +83,26 @@ NTSTATUS NetworkHandler::InstallNsiHook(_In_ bool remove) {
 		KernelMode, 
 		NULL, 
 		reinterpret_cast<PVOID*>(&driverObject));
-
-	if (!NT_SUCCESS(status))
-		return status;
+		if (!NT_SUCCESS(status)) return status;
+	}
 	LONG64* deviceControlAddress = reinterpret_cast<LONG64*>(&driverObject->MajorFunction[IRP_MJ_DEVICE_CONTROL]);
 
 	if (!remove) {
 		rundown.Reinit();
 		originalNsiDispatchAddress = reinterpret_cast<PVOID>(InterlockedExchange64(deviceControlAddress,
 			reinterpret_cast<LONG64>(HookedNsiDispatch)));
+		hookedDriverObject = driverObject;
 		callbackActivated = true;
 	}
 	else {
 		InterlockedExchange64(deviceControlAddress, reinterpret_cast<LONG64>(originalNsiDispatchAddress));
-		originalNsiDispatchAddress = nullptr;
 		callbackActivated = false;
 		rundown.Complete();
+		originalNsiDispatchAddress = nullptr;
+		hookedDriverObject = nullptr;
+		ObDereferenceObject(driverObject);
 	}
 
-	ObDereferenceObject(driverObject);
 	return status;
 }
 
@@ -329,8 +336,12 @@ bool NetworkHandler::ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts, _In_
 		HiddenPort* item = CONTAINING_RECORD(currentEntry, HiddenPort, Entry);
 
 		if (item) {
-			hiddenPorts->Ports[count].Port = item->Port;
-			hiddenPorts->Ports[count].Remote = item->Remote;
+			IoctlHiddenPortEntry output{};
+			output.Port = item->Port;
+			output.Remote = item->Remote;
+			if (!NT_SUCCESS(WriteProcessMemory(&output, PsGetCurrentProcess(),
+				&hiddenPorts->Ports[count], sizeof(output), KernelMode, false, false)))
+				return false;
 		}
 		count++;
 	}
@@ -394,8 +405,8 @@ NTSTATUS HidePort(_Inout_ PVOID entries,
 				&statusEntries[index + 1],
 				bytesToMoveStatus);
 
-			if (!NT_SUCCESS(status))
-				return status;
+			if (err != 0)
+				return STATUS_UNSUCCESSFUL;
 		}
 
 		if (processEntries) {
@@ -405,8 +416,8 @@ NTSTATUS HidePort(_Inout_ PVOID entries,
 				&processEntries[index + 1],
 				bytesToMoveProcess);
 
-			if (!NT_SUCCESS(status))
-				return status;
+			if (err != 0)
+				return STATUS_UNSUCCESSFUL;
 		}
 	}
 	nsiParameter->Count--;
@@ -428,7 +439,6 @@ NTSTATUS HidePort(_Inout_ PVOID entries,
 _IRQL_requires_max_(APC_LEVEL)
 _IRQL_requires_same_
 NTSTATUS NsiIrpComplete(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp, _Inout_ PVOID irpContext) {
-	SIZE_T entriesHidden = 0;
 	MODE addressMode = UserMode;
 	MemoryGuard guard = MemoryGuard();
 	HookedCompletionRoutine* context = static_cast<HookedCompletionRoutine*>(irpContext);
@@ -479,7 +489,8 @@ NTSTATUS NsiIrpComplete(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp, _
 									i))) {
 									break;
 								}
-								entriesHidden++;
+								--i;
+								continue;
 							}
 
 							hiddenPort.Port = htohs(tcpEntries[i].Remote.Port);
@@ -496,7 +507,8 @@ NTSTATUS NsiIrpComplete(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp, _
 									i))) {
 									break;
 								}
-								entriesHidden++;
+								--i;
+								continue;
 							}
 						}
 						__except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -530,7 +542,8 @@ NTSTATUS NsiIrpComplete(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp, _
 									i))) {
 									break;
 								}
-								entriesHidden++;
+								--i;
+								continue;
 							}
 						}
 						__except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -538,7 +551,6 @@ NTSTATUS NsiIrpComplete(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp, _
 					guard.UnguardMemory();
 				}
 
-				nsiParameter->Count -= entriesHidden;
 			}
 		} while (false);
 	}
