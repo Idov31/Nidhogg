@@ -18,7 +18,8 @@ static NTSTATUS GetRequestStringLength(const Char* source, SIZE_T limit,
 	*length = 0;
 	for (SIZE_T i = 0; i < limit; ++i) {
 		if (mode == UserMode) {
-			NTSTATUS status = ProbeAddress(source + i, sizeof(Char), alignof(Char));
+			PVOID address = const_cast<Char*>(source + i);
+			NTSTATUS status = ProbeAddress(address, sizeof(Char), alignof(Char));
 			if (!NT_SUCCESS(status))
 				return status;
 		}
