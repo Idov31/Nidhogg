@@ -1,12 +1,21 @@
 #include "pch.h"
 #include "FileHandler.h"
 
+/*
+* Description:
+* FileHandler initializes the protected-file list and NTFS hook state.
+*
+* Parameters:
+* There are no parameters.
+*
+* Returns:
+* There is no return value.
+*/
 _IRQL_requires_max_(APC_LEVEL)
 FileHandler::FileHandler() {
 	if (!InitializeList(&protectedFiles))
 		ExRaiseStatus(STATUS_INSUFFICIENT_RESOURCES);
 	memset(callbacks, 0, sizeof(callbacks));
-	rundown = RundownProtection();
 }
 
 _IRQL_requires_same_

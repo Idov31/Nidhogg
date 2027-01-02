@@ -126,7 +126,12 @@ NTSTATUS ProcessHandler::HideProcess(_In_ ULONG pid) {
 	}
 	__except (EXCEPTION_EXECUTE_HANDLER) {
 		status = GetExceptionCode();
-		RemoveListEntry(&hiddenProcesses, &entry);
+		auto finder = [](const HiddenProcessEntry* item, ULONG searchedPid) {
+			return item->Pid == searchedPid;
+		};
+		HiddenProcessEntry* trackedEntry = ExtractListEntry<ProcessList, HiddenProcessEntry, ULONG>(
+			&hiddenProcesses, pid, finder);
+		FreeVirtualMemory(trackedEntry);
 	}
 	ExReleasePushLockExclusive(listLock);
 	ObDereferenceObject(targetProcess);
@@ -519,7 +524,6 @@ bool ProcessHandler::ListHiddenProcesses(_Inout_ IoctlProcessList* processList, 
 		if (item)
 			processList->Processes[count] = item->Pid;
 		count++;
-		currentEntry = currentEntry->Flink;
 	}
 
 	processList->Count = count;

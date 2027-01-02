@@ -54,6 +54,7 @@ NTSTATUS HookedNsiDispatch(_Inout_ PDEVICE_OBJECT deviceObject, _Inout_ PIRP irp
 class NetworkHandler {
 private:
 	bool callbackActivated;
+	PushLock hookLock;
 	HiddenPorts hiddenTcpPorts;
 	HiddenPorts hiddenUdpPorts;
 	PVOID originalNsiDispatchAddress;

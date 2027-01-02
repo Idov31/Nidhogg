@@ -686,8 +686,14 @@ NTSTATUS MemoryHandler::RestoreModule(_In_ HiddenModuleEntry* moduleEntry) {
 		return status;
 	}
 
-	if (NT_SUCCESS(status))
-		status = VadRestoreObject(targetProcess, moduleEntry->VadNode, moduleEntry->ModuleName);
+	if (NT_SUCCESS(status)) {
+		if (moduleEntry->VadNode->u.VadFlags.VadType == VadImageMap)
+			status = moduleEntry->VadModuleName ?
+				VadRestoreObject(targetProcess, moduleEntry->VadNode, moduleEntry->VadModuleName) : STATUS_SUCCESS;
+		else
+			status = VadRestoreObject(targetProcess, moduleEntry->VadNode, nullptr,
+				moduleEntry->OriginalVadProtection);
+	}
 	FreeVirtualMemory(moduleEntry->ModuleName);
 	FreeVirtualMemory(moduleEntry->VadModuleName);
 
