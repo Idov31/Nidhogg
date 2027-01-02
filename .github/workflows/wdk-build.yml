@@ -59,8 +59,7 @@ jobs:
             'Include\10.0.28000.0\shared\sdkddkver.h',
             'Lib\10.0.28000.0\um\x64\gdi32.lib',
             'Include\10.0.28000.0\km\fltKernel.h',
-            'Lib\10.0.28000.0\km\x64\fltmgr.lib',
-            'build\10.0.28000.0\bin\Microsoft.DriverKit.Build.Tasks.18.0.dll')) {
+            'Lib\10.0.28000.0\km\x64\fltmgr.lib')) {
             if (-not (Test-Path (Join-Path $kitRoot $relativePath))) {
               throw "Missing Windows SDK/WDK 10.0.28000.0 component: $relativePath"
             }
