@@ -1,3 +1,6 @@
 [submodule "termcolor"]
 	path = termcolor
 	url = https://github.com/ikalnytskyi/termcolor
+[submodule "mquickjs"]
+	path = mquickjs
+	url = https://github.com/Idov31/mquickjs

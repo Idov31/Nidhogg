@@ -45,10 +45,8 @@ inline Pointer AllocateMemory(size_t size,
 	bool forceDeprecatedAlloc = false, 
 	bool execute = false) noexcept {
 	PVOID allocatedMem = NULL;
-	IrqlGuard guard = IrqlGuard();
-
-	if (paged)
-		guard.SetIrql(PASSIVE_LEVEL);
+	if (paged && KeGetCurrentIrql() > APC_LEVEL)
+		return nullptr;
 
 	if (AllocatePool2 && WindowsBuildNumber >= WIN_2004 && !forceDeprecatedAlloc) {
 		POOL_FLAGS flags = paged ? POOL_FLAG_PAGED : POOL_FLAG_NON_PAGED;
@@ -192,16 +190,30 @@ public:
 		lock.Init();
 	}
 
+	/*
+	* Description: Create a guard that probes and locks a buffer for the requested access.
+	* Parameters: @address -- Buffer; @length -- Byte length; @mode -- Pointer provenance;
+	* @access -- Required read or write access.
+	* Returns: There is no return value.
+	*/
 	_IRQL_requires_max_(APC_LEVEL)
-	MemoryGuard(_In_ PVOID address, _In_ ULONG length, _In_ KPROCESSOR_MODE mode) noexcept {
+	MemoryGuard(_In_ PVOID address, _In_ ULONG length, _In_ KPROCESSOR_MODE mode,
+		_In_ LOCK_OPERATION access = IoWriteAccess) noexcept {
 		this->mdl = nullptr;
 		this->valid = false;
 		lock.Init();
-		GuardMemory(address, length, mode);
+		GuardMemory(address, length, mode, access);
 	}
 
+	/*
+	* Description: Probe and lock a buffer, requiring write access by default.
+	* Parameters: @address -- Buffer; @length -- Byte length; @mode -- Pointer provenance;
+	* @access -- Required read or write access.
+	* Returns: Whether the buffer was locked successfully.
+	*/
 	_IRQL_requires_max_(APC_LEVEL)
-	bool GuardMemory(_In_ PVOID address, _In_ ULONG length, _In_ KPROCESSOR_MODE mode) {
+	bool GuardMemory(_In_ PVOID address, _In_ ULONG length, _In_ KPROCESSOR_MODE mode,
+		_In_ LOCK_OPERATION access = IoWriteAccess) {
 		UnguardMemory();
 
 		AutoLock locker(lock);
@@ -213,7 +225,7 @@ public:
 
 			if (this->mdl) {
 				__try {
-					MmProbeAndLockPages(this->mdl, mode, IoReadAccess);
+					MmProbeAndLockPages(this->mdl, mode, access);
 					this->valid = true;
 				}
 				__except (EXCEPTION_EXECUTE_HANDLER) {

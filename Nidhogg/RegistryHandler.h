@@ -99,7 +99,7 @@ public:
 	void ClearRegistryList(_In_ RegItemType registryItemType);
 
 	_IRQL_requires_max_(APC_LEVEL)
-	bool ListRegistryItems(_Inout_ IoctlRegistryList* list);
+	bool ListRegistryItems(_Inout_ IoctlRegistryList* list, _In_ KPROCESSOR_MODE outputMode = UserMode);
 
 	_IRQL_requires_max_(PASSIVE_LEVEL)
 	NTSTATUS RegNtPreDeleteKeyHandler(_Inout_ REG_DELETE_KEY_INFORMATION* info);

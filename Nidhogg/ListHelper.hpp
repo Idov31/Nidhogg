@@ -112,6 +112,39 @@ inline ListItem* FindListEntry(_In_ const List& list, _In_ Searchable searchable
 
 /*
 * Description:
+* ExtractListEntry finds and detaches an entry while holding the list lock.
+*
+* Parameters:
+* @list       [_Inout_ List*] -- List to search.
+* @searchable [_In_ Searchable] -- Value to match.
+* @function   [_In_ MatcherFunction] -- Entry matcher.
+*
+* Returns:
+* @ListItem* -- Owned detached entry, or nullptr when not found.
+*/
+_IRQL_requires_max_(APC_LEVEL)
+template<ListType List, ListItemType ListItem, typename Searchable>
+inline ListItem* ExtractListEntry(_Inout_ List* list, _In_ Searchable searchable,
+	_In_ MatcherFunction<ListItem, Searchable> function) {
+	if (!list || !function)
+		return nullptr;
+	AutoLock locker(list->Lock);
+	if (!list->Items)
+		return nullptr;
+	for (PLIST_ENTRY current = list->Items->Flink; current != list->Items; current = current->Flink) {
+		ListItem* item = CONTAINING_RECORD(current, ListItem, Entry);
+		if (function(item, searchable)) {
+			RemoveEntryList(current);
+			list->Count--;
+			InitializeListHead(current);
+			return item;
+		}
+	}
+	return nullptr;
+}
+
+/*
+* Description:
 * RemoveListEntry is responsible for remove an entry from a list.
 *
 * Parameters:
@@ -128,12 +161,17 @@ inline bool RemoveListEntry(_Inout_ List* list, _In_ ListItem* entry) {
 		return false;
 
 	AutoLock locker(list->Lock);
-	
-	if (!RemoveEntryList(&entry->Entry))
+	if (!list->Items)
 		return false;
-	list->Count--;
-	FreeVirtualMemory(entry);
-	return true;
+	for (PLIST_ENTRY current = list->Items->Flink; current != list->Items; current = current->Flink) {
+		if (CONTAINING_RECORD(current, ListItem, Entry) == entry) {
+			RemoveEntryList(current);
+			list->Count--;
+			FreeVirtualMemory(entry);
+			return true;
+		}
+	}
+	return false;
 }
 
 /*
@@ -149,24 +187,16 @@ inline bool RemoveListEntry(_Inout_ List* list, _In_ ListItem* entry) {
 _IRQL_requires_max_(APC_LEVEL)
 template<ListType List, ListItemType ListItem>
 inline void ClearList(_Inout_ List* list) {
-	ListItem* entry = nullptr;
-	PLIST_ENTRY next = nullptr;
-
 	if (!list)
 		return;
 	AutoLock locker(list->Lock);
 
-	if (list->Count == 0 || !list->Items)
+	if (!list->Items)
 		return;
-	PLIST_ENTRY current = list->Items;
-
-	while (current->Flink != list->Items) {
-		current = current->Flink;
-		entry = CONTAINING_RECORD(current, ListItem, Entry);
-		next = current->Flink;
-		RemoveEntryList(current);
+	while (!IsListEmpty(list->Items)) {
+		PLIST_ENTRY current = RemoveHeadList(list->Items);
+		ListItem* entry = CONTAINING_RECORD(current, ListItem, Entry);
 		FreeVirtualMemory(entry);
-		current = next;
 	}
 
 	list->Count = 0;
@@ -179,6 +209,7 @@ inline void ClearList(_Inout_ List* list) {
 *
 * Parameters:
 * @list [_Inout_ List] -- List to clear.
+* @function [_In_ CleanupFunction<ListItem>] -- Cleanup to run for each entry.
 *
 * Returns:
 * There is no return value.
@@ -186,25 +217,26 @@ inline void ClearList(_Inout_ List* list) {
 _IRQL_requires_max_(APC_LEVEL)
 template<ListType List, ListItemType ListItem>
 inline void ClearList(_Inout_ List* list, _In_ CleanupFunction<ListItem> function) {
-	ListItem* entry = nullptr;
-
 	if (!list || !function)
 		return;
 	list->Lock.Lock();
 
-	if (list->Count == 0 || !list->Items) {
+	if (!list->Items) {
 		list->Lock.Unlock();
 		return;
 	}
-	PLIST_ENTRY current = list->Items;
-
-	while (current->Flink != list->Items) {
-		current = current->Flink;
-		entry = CONTAINING_RECORD(current, ListItem, Entry);
-		current = current->Flink;
+	while (!IsListEmpty(list->Items)) {
+		PLIST_ENTRY current = list->Items->Flink;
+		ListItem* entry = CONTAINING_RECORD(current, ListItem, Entry);
 		list->Lock.Unlock();
 		function(entry);
 		list->Lock.Lock();
+		if (list->Items->Flink == current) {
+			RemoveHeadList(list->Items);
+			if (list->Count)
+				list->Count--;
+			FreeVirtualMemory(entry);
+		}
 	}
 
 	list->Count = 0;

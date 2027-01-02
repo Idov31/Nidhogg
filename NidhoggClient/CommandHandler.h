@@ -3,6 +3,7 @@
 #include "WindowsTypes.h"
 #include "..\Nidhogg\IoctlShared.h"
 #include "Helper.h"
+#include "ClientTransport.h"
 
 struct Test {
 	bool Safe;
@@ -55,7 +56,7 @@ public:
 			PrintHelp();
 			return;
 		}
-		if (command.starts_with("test") == 0) {
+		if (command.starts_with("test") != 0) {
 			if (command.compare("test_safe") == 0) {
 				if (TestSafe())
 					std::cout << termcolor::green << "[+] All safe tests passed!" << termcolor::reset << std::endl;

@@ -1,6 +1,29 @@
 #include "pch.h"
 #include "Nidhogg.h"
+#include "MemoryHelper.h"
+#include "MemoryAllocator.hpp"
+#include "NidhoggFlt.h"
+#ifdef NIDHOGG_SCRIPT_ENABLED
+#include "ScriptEngine.h"
+#include <InitialOperationsGenerated.h>
+#endif
 
+extern "C" {
+	ULONG WindowsBuildNumber = 0;
+	decltype(ExAllocatePool2)* AllocatePool2 = nullptr;
+}
+
+/*
+* Description:
+* DriverEntry starts the driver directly or creates it for reflective loading.
+*
+* Parameters:
+* @DriverObject [PDRIVER_OBJECT]  -- The driver object supplied by the I/O manager.
+* @RegistryPath [PUNICODE_STRING] -- The driver's service registry path.
+*
+* Returns:
+* @status [NTSTATUS] -- Whether driver initialization succeeded.
+*/
 extern "C"
 _Function_class_(DRIVER_INITIALIZE)
 _IRQL_requires_same_
@@ -39,7 +62,7 @@ NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath) 
 *
 * Parameters:
 * @DriverObject [PDRIVER_OBJECT]  -- The driver object contains a lot of important driver configuration such as DeviceObject, MajorFunctions and more.
-* @RegistryPath [PUNICODE_STRING] -- The driver's associated registry path, unused.
+* @RegistryPath [PUNICODE_STRING] -- The driver's associated registry path used for filter setup.
 *
 * Returns:
 * @status		[NTSTATUS]		  -- Whether the driver is loaded successfuly or not.
@@ -48,8 +71,9 @@ _Function_class_(DRIVER_INITIALIZE)
 _IRQL_requires_same_
 _IRQL_requires_(PASSIVE_LEVEL)
 NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath) {
-	UNREFERENCED_PARAMETER(RegistryPath);
 	NTSTATUS status = STATUS_SUCCESS;
+	NidhoggDriverObject = DriverObject;
+	NidhoggTeardownStarted = 0;
 
 	if (!InitializeFeatures()) {
 		ClearAll();
@@ -80,6 +104,9 @@ NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 		ClearAll();
 		return status;
 	}
+	DeviceObject->Flags |= DO_BUFFERED_IO;
+	DriverObject->MajorFunction[IRP_MJ_CREATE] = DriverObject->MajorFunction[IRP_MJ_CLOSE] = NidhoggCreateClose;
+	DriverObject->MajorFunction[IRP_MJ_DEVICE_CONTROL] = NidhoggDeviceControl;
 
 	// Registering the process callback function only if the driver isn't reflectively loaded (to avoid BSOD).
 	if (!Features.DriverReflectivelyLoaded) {
@@ -128,15 +155,14 @@ NTSTATUS NidhoggEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 			Features.AutoModuleUnload = false;
 		}
 	}
-	else {
-		DeviceObject->Flags |= DO_BUFFERED_IO;
-		DeviceObject->Flags &= ~DO_DEVICE_INITIALIZING;
-	}
-
-	// Setting up functions.
-	DriverObject->DriverUnload = NidhoggUnload;
-	DriverObject->MajorFunction[IRP_MJ_CREATE] = DriverObject->MajorFunction[IRP_MJ_CLOSE] = NidhoggCreateClose;
-	DriverObject->MajorFunction[IRP_MJ_DEVICE_CONTROL] = NidhoggDeviceControl;
+	if (Features.FltEnabled)
+		status = InitializeNidhoggFilter(DriverObject, RegistryPath);
+	if (!Features.FltEnabled)
+		DriverObject->DriverUnload = NidhoggUnload;
+#ifdef NIDHOGG_SCRIPT_ENABLED
+	ExecuteInitialOperations(DeviceObject);
+#endif
+	DeviceObject->Flags &= ~DO_DEVICE_INITIALIZING;
 
 	NidhoggLogger.Info(DRIVER_PREFIX "Initialization finished.\n");
 	return status;
@@ -156,13 +182,20 @@ _Function_class_(DRIVER_UNLOAD)
 _IRQL_requires_(PASSIVE_LEVEL)
 _IRQL_requires_same_
 void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
-	NidhoggLogger.Info(DRIVER_PREFIX "Unloading...\n");
+	if (InterlockedCompareExchange(&NidhoggTeardownStarted, 1, 0) != 0)
+		return;
+	// Retain the image and handlers if any callback or hook cannot be detached.
+	ObReferenceObject(DriverObject);
 
-	if (Features.RegistryFeatures && NidhoggRegistryHandler->regCookie.QuadPart != 0) {
+	NidhoggLogger.Info(DRIVER_PREFIX "Unloading...\n");
+	StopNidhoggFilter();
+
+	if (NidhoggRegistryHandler && NidhoggRegistryHandler->regCookie.QuadPart != 0) {
 		NTSTATUS status = CmUnRegisterCallback(NidhoggRegistryHandler->regCookie);
 
 		if (!NT_SUCCESS(status)) {
 			NidhoggLogger.Error(DRIVER_PREFIX "Failed to unregister registry callbacks: (0x%08X)\n", status);
+			return;
 		}
 	}
 
@@ -171,10 +204,25 @@ void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
 
 		if (!NT_SUCCESS(status)) {
 			NidhoggLogger.Error(DRIVER_PREFIX "Failed to unregister process creation callback: (0x%08X)\n", status);
+			return;
+		}
+	}
+	if (NidhoggFileHandler) {
+		NTSTATUS status = NidhoggFileHandler->StopHooks();
+		if (!NT_SUCCESS(status)) {
+			NidhoggLogger.Error(DRIVER_PREFIX "Failed to remove NTFS hook: (0x%08X)\n", status);
+			return;
+		}
+	}
+	if (NidhoggNetworkHandler) {
+		NTSTATUS status = NidhoggNetworkHandler->StopHook();
+		if (!NT_SUCCESS(status)) {
+			NidhoggLogger.Error(DRIVER_PREFIX "Failed to remove NSI hook: (0x%08X)\n", status);
+			return;
 		}
 	}
 
-	if (Features.ThreadProtection && Features.ProcessProtection && RegistrationHandle) {
+	if (RegistrationHandle) {
 		ObUnRegisterCallbacks(RegistrationHandle);
 		RegistrationHandle = NULL;
 	}
@@ -182,7 +230,11 @@ void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
 
 	UNICODE_STRING symbolicLink = RTL_CONSTANT_STRING(DRIVER_SYMBOLIC_LINK);
 	IoDeleteSymbolicLink(&symbolicLink);
-	IoDeleteDevice(DriverObject->DeviceObject);
+
+	if (DriverObject->DeviceObject) {
+		IoDeleteDevice(DriverObject->DeviceObject);
+	}
+	ObDereferenceObject(DriverObject);
 }
 
 /*
@@ -334,7 +386,7 @@ bool InitializeFeatures() {
 		!&PsLoadedModuleResource)
 		Features.ModuleHiding = false;
 
-	if (!reinterpret_cast<PULONG>(ObReferenceObjectByName))
+	if (!Features.FltEnabled && !reinterpret_cast<PULONG>(ObReferenceObjectByName))
 		Features.FileProtection = false;
 
 	if (!reinterpret_cast<PULONG>(KeInsertQueueApc))
@@ -345,3 +397,58 @@ bool InitializeFeatures() {
 		Features.ApcInjection = false;
 	return true;
 }
+
+#ifdef NIDHOGG_SCRIPT_ENABLED
+/*
+* Description:
+* ExecuteInitialOperations runs the embedded JavaScript after driver setup.
+*
+* Parameters:
+* @deviceObject [PDEVICE_OBJECT] -- The initialized Nidhogg device.
+*
+* Returns:
+* There is no return value.
+*/
+_IRQL_requires_(PASSIVE_LEVEL)
+void ExecuteInitialOperations(_In_ PDEVICE_OBJECT deviceObject) {
+	if (InitialOperationsSize == 0)
+		return;
+
+	constexpr ULONG outputSize = FIELD_OFFSET(IoctlScriptResponse, Text) + SCRIPT_MAX_RESULT_SIZE;
+	MemoryAllocator<PUCHAR> output;
+	if (!output.Alloc(outputSize + 1)) {
+		NidhoggLogger.Error(DRIVER_PREFIX "Failed to allocate initial operations response.\n");
+		return;
+	}
+
+	ULONG written = 0;
+	auto response = reinterpret_cast<IoctlScriptResponse*>(output.Get());
+	NTSTATUS status = ExecuteScript(deviceObject,
+		reinterpret_cast<const CHAR*>(InitialOperations), InitialOperationsSize,
+		response, outputSize, &written);
+	if (!NT_SUCCESS(status)) {
+		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations failed (0x%08X).\n", status);
+		return;
+	}
+	if (written < FIELD_OFFSET(IoctlScriptResponse, Text) ||
+		response->Version != SCRIPT_ABI_VERSION ||
+		response->Outcome > SCRIPT_OUTCOME_EXCEPTION ||
+		response->TextLength > SCRIPT_MAX_RESULT_SIZE ||
+		response->TextLength > written - FIELD_OFFSET(IoctlScriptResponse, Text)) {
+		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations returned an invalid response.\n");
+		return;
+	}
+	if (response->Outcome == SCRIPT_OUTCOME_EXCEPTION) {
+		CHAR message[257]{};
+		ULONG length = response->TextLength < static_cast<ULONG>(sizeof(message) - 1) ?
+			response->TextLength : static_cast<ULONG>(sizeof(message) - 1);
+		if (!NT_SUCCESS(CopyKernelBuffer(message, sizeof(message), response->Text, length))) {
+			NidhoggLogger.Error(DRIVER_PREFIX "Initial operations response copy failed.\n");
+			return;
+		}
+		NidhoggLogger.Error(DRIVER_PREFIX "Initial operations threw: %s\n", message);
+		return;
+	}
+	NidhoggLogger.Info(DRIVER_PREFIX "Executed initial operations successfully.\n");
+}
+#endif

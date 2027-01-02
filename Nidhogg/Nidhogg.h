@@ -21,11 +21,8 @@ constexpr wchar_t DRIVER_DEVICE_NAME[] = L"\\Device\\Nidhogg";
 constexpr wchar_t DRIVER_SYMBOLIC_LINK[] = L"\\??\\Nidhogg";
 constexpr wchar_t OB_CALLBACKS_ALTITUDE[] = L"31105.6171";
 constexpr wchar_t REG_CALLBACK_ALTITUDE[] = L"31122.6172";
-
-extern "C" {
-    ULONG WindowsBuildNumber = 0;
-    decltype(ExAllocatePool2)* AllocatePool2 = nullptr;
-}
+inline PDRIVER_OBJECT NidhoggDriverObject = nullptr;
+inline LONG NidhoggTeardownStarted = 0;
 
 // Prototypes.
 DRIVER_INITIALIZE NidhoggEntry;
@@ -37,3 +34,8 @@ void ClearAll();
 
 _IRQL_requires_max_(APC_LEVEL)
 bool InitializeFeatures();
+
+#ifdef NIDHOGG_SCRIPT_ENABLED
+_IRQL_requires_(PASSIVE_LEVEL)
+void ExecuteInitialOperations(_In_ PDEVICE_OBJECT deviceObject);
+#endif
