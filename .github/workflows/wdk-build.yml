@@ -22,6 +22,17 @@ jobs:
       - name: Set up MSBuild
         uses: microsoft/setup-msbuild@v2
 
+      - name: Install Visual Studio WDK component
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products '*' -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio installation was not found' }
+          $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+          $arguments = "modify --installPath `"$vsPath`" --add Component.Microsoft.Windows.DriverKit --quiet --wait --norestart"
+          $vsExit = (Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden).ExitCode
+          if ($vsExit -notin @(0, 3010)) { exit $vsExit }
+
       - name: Install Windows SDK and WDK 10.0.28000
         shell: pwsh
         run: |
@@ -38,7 +49,8 @@ jobs:
             'Include\10.0.28000.0\shared\sdkddkver.h',
             'Lib\10.0.28000.0\um\x64\gdi32.lib',
             'Include\10.0.28000.0\km\fltKernel.h',
-            'Lib\10.0.28000.0\km\x64\fltmgr.lib')) {
+            'Lib\10.0.28000.0\km\x64\fltmgr.lib',
+            'build\10.0.28000.0\bin\Microsoft.DriverKit.Build.Tasks.18.0.dll')) {
             if (-not (Test-Path (Join-Path $kitRoot $relativePath))) {
               throw "Missing Windows SDK/WDK 10.0.28000.0 component: $relativePath"
             }
