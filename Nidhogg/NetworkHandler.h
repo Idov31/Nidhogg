@@ -94,6 +94,9 @@ public:
 	void ClearHiddenPortsList(_In_ PortType portType);
 
 	_IRQL_requires_max_(APC_LEVEL)
+	NTSTATUS StopHook();
+
+	_IRQL_requires_max_(APC_LEVEL)
 	bool ListHiddenPorts(_Inout_ IoctlHiddenPorts* hiddenPorts, _In_ KPROCESSOR_MODE outputMode = UserMode) const;
 
 	_IRQL_requires_max_(DISPATCH_LEVEL)

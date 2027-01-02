@@ -30,13 +30,9 @@ NetworkHandler::NetworkHandler() {
 _IRQL_requires_same_
 _IRQL_requires_(PASSIVE_LEVEL)
 NetworkHandler::~NetworkHandler() {
-	if (callbackActivated) {
-		NTSTATUS status = InstallNsiHook(true);
-
-		if (!NT_SUCCESS(status))
-			NidhoggLogger.Error(DRIVER_PREFIX "Failed to remove NSI hook: (0x%08X).\n", status);
-		callbackActivated = false;
-	}
+	NTSTATUS status = StopHook();
+	if (!NT_SUCCESS(status))
+		NidhoggLogger.Error(DRIVER_PREFIX "Failed to remove NSI hook: (0x%08X).\n", status);
 	rundown.Complete();
 	ClearHiddenPortsList(PortType::All);
 	FreeVirtualMemory(hiddenTcpPorts.Items);
@@ -104,6 +100,17 @@ NTSTATUS NetworkHandler::InstallNsiHook(_In_ bool remove) {
 	}
 
 	return status;
+}
+
+/*
+* Description: Remove the NSI hook while holding the hook state lock.
+* Parameters: There are no parameters.
+* Returns: NTSTATUS from hook removal, or STATUS_SUCCESS if inactive.
+*/
+_IRQL_requires_max_(APC_LEVEL)
+NTSTATUS NetworkHandler::StopHook() {
+	AutoLock lock(hookLock);
+	return callbackActivated ? InstallNsiHook(true) : STATUS_SUCCESS;
 }
 
 /*

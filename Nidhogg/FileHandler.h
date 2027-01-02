@@ -89,6 +89,9 @@ public:
 	_IRQL_requires_max_(PASSIVE_LEVEL)
 	NTSTATUS UninstallNtfsHook(_In_ ULONG irpMjFunction);
 
+	_IRQL_requires_max_(PASSIVE_LEVEL)
+	NTSTATUS StopHooks();
+
 	_IRQL_requires_max_(APC_LEVEL)
 	PVOID GetNtfsCallback(_In_ ULONG index) const;
 

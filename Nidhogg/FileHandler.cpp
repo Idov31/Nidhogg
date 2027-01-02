@@ -34,11 +34,7 @@ _IRQL_requires_same_
 _IRQL_requires_(PASSIVE_LEVEL)
 FileHandler::~FileHandler() {
 	// Uninstalling NTFS hooks if there are any.
-	for (int i = 0; i < SUPPORTED_HOOKED_NTFS_CALLBACKS; i++) {
-		if (callbacks[i].Activated) {
-			UninstallNtfsHook(i);
-		}
-	}
+	StopHooks();
 	rundown.Complete();
 	ClearFilesList(FileType::All);
 	FreeVirtualMemory(this->protectedFiles.Items);
@@ -348,6 +344,21 @@ NTSTATUS FileHandler::UninstallNtfsHook(_In_ ULONG irpMjFunction) {
 
 	ObDereferenceObject(ntfsDriverObject);
 	return status;
+}
+
+/*
+* Description: Remove every installed NTFS hook before handler cleanup.
+* Parameters: There are no parameters.
+* Returns: NTSTATUS from the first hook removal failure, or STATUS_SUCCESS.
+*/
+_IRQL_requires_max_(PASSIVE_LEVEL)
+NTSTATUS FileHandler::StopHooks() {
+	for (ULONG i = 0; i < SUPPORTED_HOOKED_NTFS_CALLBACKS; ++i) {
+		if (!callbacks[i].Activated) continue;
+		NTSTATUS status = UninstallNtfsHook(i);
+		if (!NT_SUCCESS(status)) return status;
+	}
+	return STATUS_SUCCESS;
 }
 
 

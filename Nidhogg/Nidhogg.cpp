@@ -182,10 +182,10 @@ _Function_class_(DRIVER_UNLOAD)
 _IRQL_requires_(PASSIVE_LEVEL)
 _IRQL_requires_same_
 void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
-	UNREFERENCED_PARAMETER(DriverObject);
-
 	if (InterlockedCompareExchange(&NidhoggTeardownStarted, 1, 0) != 0)
 		return;
+	// Retain the image and handlers if any callback or hook cannot be detached.
+	ObReferenceObject(DriverObject);
 
 	NidhoggLogger.Info(DRIVER_PREFIX "Unloading...\n");
 	StopNidhoggFilter();
@@ -195,6 +195,7 @@ void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
 
 		if (!NT_SUCCESS(status)) {
 			NidhoggLogger.Error(DRIVER_PREFIX "Failed to unregister registry callbacks: (0x%08X)\n", status);
+			return;
 		}
 	}
 
@@ -203,6 +204,21 @@ void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
 
 		if (!NT_SUCCESS(status)) {
 			NidhoggLogger.Error(DRIVER_PREFIX "Failed to unregister process creation callback: (0x%08X)\n", status);
+			return;
+		}
+	}
+	if (NidhoggFileHandler) {
+		NTSTATUS status = NidhoggFileHandler->StopHooks();
+		if (!NT_SUCCESS(status)) {
+			NidhoggLogger.Error(DRIVER_PREFIX "Failed to remove NTFS hook: (0x%08X)\n", status);
+			return;
+		}
+	}
+	if (NidhoggNetworkHandler) {
+		NTSTATUS status = NidhoggNetworkHandler->StopHook();
+		if (!NT_SUCCESS(status)) {
+			NidhoggLogger.Error(DRIVER_PREFIX "Failed to remove NSI hook: (0x%08X)\n", status);
+			return;
 		}
 	}
 
@@ -218,6 +234,7 @@ void NidhoggUnload(PDRIVER_OBJECT DriverObject) {
 	if (DriverObject->DeviceObject) {
 		IoDeleteDevice(DriverObject->DeviceObject);
 	}
+	ObDereferenceObject(DriverObject);
 }
 
 /*
